@@ -536,9 +536,23 @@ function QuickAction({
 function getLocationDisplayName(
   locationName: string
 ): string {
-  return locationName.trim() === "Основна"
-    ? "Бабурка"
-    : locationName;
+  const name = locationName.trim();
+
+  if (
+    name === "Основна" ||
+    name === "Бабурка"
+  ) {
+    return "Бабурка";
+  }
+
+  if (
+    name === "Альтернатива Бабурка" ||
+    name === "Альтернатива"
+  ) {
+    return "Альтернатива";
+  }
+
+  return name;
 }
 
 

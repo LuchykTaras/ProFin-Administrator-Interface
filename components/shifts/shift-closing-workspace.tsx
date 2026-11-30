@@ -82,7 +82,7 @@ type ShiftAclData = {
 
 const ACCOUNTS = [
   { key: "cash", name: "Каса, грн", title: "Каса" },
-  { key: "abank", name: "Рахунок А-Банк, грн", title: "А-Банк" },
+  { key: "abank", name: "Рахунок А-Банк, грн", title: "Приват Банк" },
   { key: "mono", name: "Рахунок Моно, грн", title: "Моно" },
     { key: "safe", name: "Сейф", title: "Сейф" }
 ] as const;
@@ -997,7 +997,9 @@ setShiftDate(event.target.value);
     {ACCOUNTS.map(account => (
       <div key={account.key}>
         <label htmlFor={`initial_${account.key}`}>
-          {account.name}
+          {account.key === "abank"
+  ? "Рахунок Приват Банк, грн"
+  : account.name}
         </label>
 
         <input
