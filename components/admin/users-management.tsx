@@ -21,6 +21,7 @@ import {
   RefreshCw,
   Save,
   ShieldCheck,
+  Trash2,
   UserPlus,
   UserRoundCheck,
   X
@@ -200,7 +201,11 @@ async function apiRequest<T>(
 }
 
 
-export default function UsersManagement() {
+export default function UsersManagement({
+  canDeleteUsers = false
+}: {
+  canDeleteUsers?: boolean;
+}) {
   const [
     users,
     setUsers
@@ -891,6 +896,69 @@ export default function UsersManagement() {
     }
   }
 
+   async function deleteUser(user: UserItem) {
+  if (
+    !canDeleteUsers ||
+    user.isCurrentUser ||
+    !["CASHIER", "SENIOR_ADMIN", "OWNER"].includes(user.role) ||
+    busyUserId !== null
+  ) {
+    return;
+  }
+
+  const confirmed = window.confirm(
+    `Видалити користувача «${user.displayName}»?\n\n` +
+    `Email: ${user.email}\n\n` +
+    "Усі його сесії, запрошення та доступи будуть видалені.\n" +
+    "Фінансова історія залишиться незмінною.\n\n" +
+    "Цю дію неможливо скасувати."
+  );
+
+  if (!confirmed) {
+    return;
+  }
+
+  clearNotifications();
+  setBusyUserId(user.userId);
+
+  try {
+    const response = await apiRequest(
+      "/api/admin/users/delete",
+      {
+        method: "DELETE",
+        body: JSON.stringify({
+          userId: user.userId,
+          confirmed: true
+        })
+      }
+    );
+
+    setInvitationUrl("");
+
+    setEditForm(previous =>
+      previous?.userId === user.userId
+        ? null
+        : previous
+    );
+
+    setMessage(
+      response.userMessage ||
+      "Користувача успішно видалено."
+    );
+
+    await loadUsers();
+
+  } catch (actionError) {
+    setError(
+      actionError instanceof Error
+        ? actionError.message
+        : "Не вдалося видалити користувача."
+    );
+
+  } finally {
+    setBusyUserId(null);
+  }
+}
 
   async function copyInvitation() {
     if (!invitationUrl) {
@@ -1731,12 +1799,31 @@ export default function UsersManagement() {
                       )}
 
                       {active
-                        ? "Заблокувати"
-                        : "Розблокувати"}
-                    </button>
+  ? "Заблокувати"
+  : "Розблокувати"}
+</button>
 
+{canDeleteUsers ? (
+  <button
+    type="button"
+    className="action-button delete"
+    disabled={
+      adminActionsDisabled ||
+      busyUserId !== null ||
+      loading ||
+      creating ||
+      savingEdit ||
+      !["CASHIER", "SENIOR_ADMIN", "OWNER"].includes(user.role)
+    }
+    onClick={() => void deleteUser(user)}
+    title="Видалити обліковий запис назавжди"
+  >
+    <Trash2 size={17} />
+    Видалити
+  </button>
+) : null}
 
-                    {isBusy ? (
+{isBusy ? (
                       <LoaderCircle
                         size={20}
 
@@ -2146,9 +2233,19 @@ export default function UsersManagement() {
         }
 
         .action-button.unblock {
-          color: #00795d;
-          background: #e8f8f2;
-        }
+        color: #00795d;
+         background: #e8f8f2;
+    }
+
+       .action-button.delete {
+       color: #c83229;
+       background: #fff0ee;
+   }
+
+       .action-button.delete:not(:disabled):hover {
+       color: #ffffff;
+        background: #c83229;
+   }
 
         .self-note {
           color: #65736f;

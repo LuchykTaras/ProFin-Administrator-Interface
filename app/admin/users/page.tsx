@@ -71,6 +71,8 @@ export default async function AdminUsersPage() {
    *    показуємо OWNER-панель.
    */
   return (
-    <UsersManagement />
-  );
+  <UsersManagement
+    canDeleteUsers={context.role === "OWNER"}
+  />
+);
 }
