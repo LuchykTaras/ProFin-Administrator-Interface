@@ -839,12 +839,16 @@ setShiftDate(event.target.value);
                 ↻ Завантажити дані ProFin
               </button>
               <span
-                className={styles.statusLine}
-                role="status"
-                aria-live="polite"
-              >
-                {readStatus}
-              </span>
+  className={styles.statusLine}
+  role="status"
+  aria-live="polite"
+>
+  {readStatus}
+</span>
+
+<a href="/shifts/google-account-link">
+  Прив'язати Google-акаунт
+</a>
             </div>
       
           </div>

@@ -90,8 +90,17 @@ export async function requireR3BabVerifiedIdentity(
 
   const link = rows[0] as LinkRow | undefined;
 
-  if (
-    rows.length !== 1 ||
+if (rows.length === 0) {
+  throw new AppError({
+    status: 403,
+    code: "R3_BAB_GOOGLE_LINK_REQUIRED",
+    userMessage:
+      "Прив'яжіть Google-акаунт та отримайте підтвердження власника."
+  });
+}
+
+if (
+  rows.length !== 1 ||
     !link ||
     link.sharedSubject !== false ||
     link.sharedEmail !== false ||
