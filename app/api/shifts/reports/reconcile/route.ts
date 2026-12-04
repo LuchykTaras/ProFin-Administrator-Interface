@@ -27,7 +27,7 @@ import { AppError } from "@/lib/server/errors";
 import { assertPermission } from "@/lib/server/rbac";
 
 import {
-  requireR3BabVerifiedIdentity
+  requireR3BabReportIdentity
 } from "@/lib/server/r3-bab-identity";
 
 import {
@@ -193,10 +193,10 @@ export async function POST(request: Request) {
     }
 
     const identity =
-      await requireR3BabVerifiedIdentity(
-        context,
-        report.date
-      );
+  await requireR3BabReportIdentity(
+    context,
+    report.date
+  );
 
     const payloadSha256 = createHash("sha256")
       .update(JSON.stringify(report), "utf8")

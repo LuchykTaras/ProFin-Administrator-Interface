@@ -23,6 +23,9 @@ import type {
 
 type TrustedIdentity = {
   userId: string;
+  authenticationMode?:
+    "GOOGLE_IDENTITY" | "PROFIN_SESSION";
+  sessionAuthorizationVerified?: boolean;
   tokenVerifiedForRequest: boolean;
   appsScriptAclVerified: boolean;
 };
@@ -214,17 +217,40 @@ export function validateShiftReportSubmission(
     );
   }
 
-  if (
-    identity.userId !== context.userId ||
-    identity.tokenVerifiedForRequest !== true ||
-    identity.appsScriptAclVerified !== true
-  ) {
-    reject(
-      403,
-      "SHIFT_GOOGLE_IDENTITY_REQUIRED",
-      "Google-ідентичність не підтверджено."
-    );
-  }
+  const identityVerified =
+  identity.authenticationMode === "PROFIN_SESSION"
+    ? (
+        process.env.PROFIN_BAB_SESSION_AUTH_ENABLED === "true" &&
+        identity.sessionAuthorizationVerified === true &&
+        identity.tokenVerifiedForRequest === false &&
+        context.role === "SENIOR_ADMIN" &&
+        context.projectId === "demo-project" &&
+        context.locationId === "main" &&
+        context.activeYear === 2026 &&
+        [
+          "usr_72c5b67c-fc03-4728-b8c8-903dd2a895cb",
+          "usr_0dfa1515-5cce-45af-adf0-d89e776fe5ae"
+        ].includes(context.userId)
+      )
+    : (
+        (
+          identity.authenticationMode === undefined ||
+          identity.authenticationMode === "GOOGLE_IDENTITY"
+        ) &&
+        identity.tokenVerifiedForRequest === true
+      );
+
+if (
+  identity.userId !== context.userId ||
+  !identityVerified ||
+  identity.appsScriptAclVerified !== true
+) {
+  reject(
+    403,
+    "SHIFT_IDENTITY_REQUIRED",
+    "Ідентичність користувача не підтверджено."
+  );
+}
 
     const row = object(
     input,

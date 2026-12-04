@@ -1,3 +1,6 @@
+import {
+  resolveBabSessionAuthorization
+} from "@/lib/server/r3-bab-session-authorization";
 
 import "server-only";
 
@@ -20,10 +23,29 @@ type LinkRow = R3BabVerifiedIdentity & {
   sharedEmail: boolean;
 };
 
-export async function requireR3BabVerifiedIdentity(
+export type R3BabSessionIdentity =
+  NonNullable<
+    Awaited<
+      ReturnType<typeof resolveBabSessionAuthorization>
+    >
+  >;
+
+export type R3BabReportIdentity =
+  R3BabVerifiedIdentity | R3BabSessionIdentity;
+
+export function isBabSessionIdentity(
+  identity: R3BabReportIdentity
+): identity is R3BabSessionIdentity {
+  return (
+    "authenticationMode" in identity &&
+    identity.authenticationMode === "PROFIN_SESSION"
+  );
+}
+
+async function assertR3BabReportRoute(
   context: SessionContext,
   date: string
-): Promise<R3BabVerifiedIdentity> {
+): Promise<void> {
   assertPermission(context, "shift:read");
 
   if (
@@ -51,11 +73,15 @@ export async function requireR3BabVerifiedIdentity(
   ) {
     throw new AppError({
       status: 403,
-      code: "R3_BAB_PRODUCTION_ROUTE_DENIED",
+            code: "R3_BAB_PRODUCTION_ROUTE_DENIED",
       userMessage: "Financial report route denied."
     });
   }
+}
 
+async function readVerifiedGoogleIdentity(
+  context: SessionContext
+): Promise<R3BabVerifiedIdentity> {
   const rows = await db()`
     SELECT
       l.google_sub AS "googleSub",
@@ -121,4 +147,29 @@ if (
     googleSub: link.googleSub,
     googleEmail: link.googleEmail.trim().toLowerCase()
   };
+}
+
+export async function requireR3BabVerifiedIdentity(
+  context: SessionContext,
+  date: string
+): Promise<R3BabVerifiedIdentity> {
+  await assertR3BabReportRoute(context, date);
+
+  return readVerifiedGoogleIdentity(context);
+}
+
+export async function requireR3BabReportIdentity(
+  context: SessionContext,
+  date: string
+): Promise<R3BabReportIdentity> {
+  await assertR3BabReportRoute(context, date);
+
+  const session =
+    await resolveBabSessionAuthorization(context);
+
+    if (session) {
+    return session;
+  }
+
+  return readVerifiedGoogleIdentity(context);
 }

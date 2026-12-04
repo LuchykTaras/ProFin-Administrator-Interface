@@ -1,3 +1,12 @@
+import {
+  isBabSessionIdentity,
+  type R3BabReportIdentity
+} from "@/lib/server/r3-bab-identity";
+
+import {
+  resolveBabSessionAuthorization
+} from "@/lib/server/r3-bab-session-authorization";
+
 
 import "server-only";
 
@@ -219,5 +228,50 @@ export async function requireShiftGoogleToken(
   return {
     tokenVerifiedForRequest: true,
     googleSubjectMatched: true
+  };
+}
+
+export async function requireShiftReportProof(
+  request: Request,
+  context: SessionContext,
+  date: string,
+  identity: R3BabReportIdentity
+) {
+  if (isBabSessionIdentity(identity)) {
+    const session =
+      await resolveBabSessionAuthorization(context);
+
+    if (
+      !session ||
+      session.userId !== identity.userId ||
+      session.email !== identity.email
+    ) {
+      throw new AppError({
+        status: 403,
+        code: "SHIFT_SESSION_AUTH_DENIED",
+        userMessage:
+          "Авторизацію через ProFin не підтверджено."
+      });
+    }
+
+    return {
+      authenticationMode: "PROFIN_SESSION" as const,
+      sessionAuthorizationVerified: true,
+      tokenVerifiedForRequest: false,
+      googleSubjectMatched: false
+    };
+  }
+
+  const proof = await requireShiftGoogleToken(
+    request,
+    context,
+    date,
+    identity
+  );
+
+  return {
+    authenticationMode: "GOOGLE_IDENTITY" as const,
+    sessionAuthorizationVerified: false,
+    ...proof
   };
 }

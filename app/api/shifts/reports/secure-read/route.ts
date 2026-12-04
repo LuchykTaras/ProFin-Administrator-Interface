@@ -14,7 +14,8 @@ import {
 } from "@/lib/server/errors";
 
 import {
-  requireR3BabVerifiedIdentity
+  requireR3BabReportIdentity,
+  isBabSessionIdentity
 } from "@/lib/server/r3-bab-identity";
 
 import {
@@ -38,7 +39,8 @@ type Mode = "ACL_CHECK" | "SNAPSHOT";
 
 type ReadResponse = {
   result?: {
-    authorized?: boolean;
+  authenticationMode?: string;
+  authorized?: boolean;
     isOwner?: boolean;
     readOnly?: boolean;
     canSubmit?: boolean;
@@ -254,10 +256,13 @@ export async function GET(request: Request) {
     }
 
     const identity =
-      await requireR3BabVerifiedIdentity(
-        context,
-        date
-      );
+  await requireR3BabReportIdentity(
+    context,
+    date
+  );
+
+const sessionAuthorized =
+  isBabSessionIdentity(identity);
 
     const response = await callAppsScriptAdapter<
       {
@@ -285,7 +290,14 @@ export async function GET(request: Request) {
       result.authorized !== true ||
       result.readOnly !== true ||
       result.canSubmit !== false ||
-      typeof result.isOwner !== "boolean"
+typeof result.isOwner !== "boolean" ||
+(
+  sessionAuthorized &&
+  (
+    result.authenticationMode !== "PROFIN_SESSION" ||
+    result.isOwner !== false
+  )
+)
     ) {
       throw new AppError({
         status: 502,
@@ -308,10 +320,14 @@ export async function GET(request: Request) {
             date,
             role: context.role,
             isOwner: result.isOwner,
-            identityLinkVerified: true,
-            appsScriptAclVerified: true,
-            financialDataRead: false,
-            canSubmit: false
+authenticationMode: sessionAuthorized
+  ? "PROFIN_SESSION"
+  : "GOOGLE_IDENTITY",
+identityLinkVerified: !sessionAuthorized,
+sessionAuthorizationVerified: sessionAuthorized,
+appsScriptAclVerified: true,
+financialDataRead: false,
+canSubmit: false
           },
           "Financial ACL passed.",
           "R3_BAB_ACL_PASS"
@@ -323,16 +339,20 @@ export async function GET(request: Request) {
       apiOk(
         requestId,
         {
-          version: VERSION,
-          decision: "READ_ONLY",
-          identityLinkVerified: true,
-          appsScriptAclVerified: true,
-          snapshot: validateSnapshot(
-            result.snapshot,
-            date
-          ),
-          canSubmit: false
-        },
+  version: VERSION,
+  decision: "READ_ONLY",
+  authenticationMode: sessionAuthorized
+    ? "PROFIN_SESSION"
+    : "GOOGLE_IDENTITY",
+  identityLinkVerified: !sessionAuthorized,
+  sessionAuthorizationVerified: sessionAuthorized,
+  appsScriptAclVerified: true,
+  snapshot: validateSnapshot(
+    result.snapshot,
+    date
+  ),
+  canSubmit: false
+},
         "Financial snapshot read only.",
         "R3_BAB_READ_ONLY"
       )

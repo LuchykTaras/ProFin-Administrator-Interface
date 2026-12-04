@@ -58,7 +58,9 @@ type ApiResponse = {
   code: string;
   userMessage?: string;
   data?: {
-    clientId?: string;
+  authenticationMode?:
+    "PROFIN_SESSION" | "GOOGLE_IDENTITY";
+  clientId?: string;
     nonce?: string;
     decision?: string;
     writePerformed?: boolean;
@@ -151,87 +153,19 @@ useEffect(() => {
   }
 }, [date, mode]);
 
-  const start = useCallback(async () => {
-  if (busyRef.current || !date || submitted) {
-  return;
-}
-
-  if (
-    mode === "SUBMIT" &&
-    !window.confirm(
-      "Підтвердити офіційне подання звіту? " +
-      "Після Google-підтвердження дані буде записано."
-    )
-  ) {
-    return;
-  }
-
-  busyRef.current = true;
-    setBusy(true);
-    setChallenge(null);
-    setStatus("Підготовка Google Identity...");
-
-    try {
-      const response = await fetch(
-        `/api/shifts/reports/validate?date=${encodeURIComponent(date)}`,
-        {
-          method: "GET",
-          credentials: "same-origin",
-          cache: "no-store"
-        }
-      );
-
-      const result =
-        await response.json() as ApiResponse;
-
-      if (
-        !response.ok ||
-        result.code !== "SHIFT_GOOGLE_CHALLENGE_READY" ||
-        !result.data?.clientId ||
-        !result.data?.nonce
-      ) {
-        throw new Error(
-          result.code || "GOOGLE_CHALLENGE_FAILED"
-        );
-      }
-
-      if (activeDateRef.current !== date) {
-        throw new Error("SHIFT_DATE_CHANGED");
-      }
-
-      setChallenge({
-        clientId: result.data.clientId,
-        nonce: result.data.nonce,
-        date,
-        issuedAt: Date.now()
-      });
-
-      setStatus(
-        "Підтвердіть Google-акаунт кнопкою нижче."
-      );
-    } catch (error) {
-      setStatus(
-        error instanceof Error
-          ? error.message
-          : "GOOGLE_CHALLENGE_FAILED"
-      );
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
-    }
-      }, [date, mode, submitted, needsReconciliation]);
+  
 
   const submit = useCallback(async (
-    credential: string,
-    current: Challenge
-  ) => {
+  credential: string | null,
+  current: Pick<Challenge, "date" | "issuedAt">
+) => {
     if (busyRef.current) {
       return;
     }
 
     busyRef.current = true;
     setBusy(true);
-    setStatus("Google-автентифікацію розпочато. Перевіряємо подання звіту...");
+    setStatus("Перевіряємо фінансовий звіт...");
 
     let requestDispatched = false;
     let pendingKey: string | null = null;
@@ -357,8 +291,10 @@ requestDispatched = true;
           credentials: "same-origin",
           cache: "no-store",
           headers: {
-            "Content-Type": "application/json",
-            "x-profin-google-id-token": credential,
+  "Content-Type": "application/json",
+  ...(credential
+    ? { "x-profin-google-id-token": credential }
+    : {}),
             ...(idempotencyKey
               ? { "idempotency-key": idempotencyKey }
               : {})
@@ -410,7 +346,7 @@ setStatus(
   verified
     ? mode === "SUBMIT"
       ? "✓ Звіт подано"
-      : "✓ Google-перевірка успішна"
+      : "✓ Серверна перевірка успішна"
     : mode === "SUBMIT"
       ? result.userMessage ?? "Подання не підтверджено."
       : result.userMessage ?? "Перевірку не завершено."
@@ -449,7 +385,109 @@ setStatus(
       busyRef.current = false;
       setBusy(false);
     }
-  }, [mode]);
+    }, [mode]);
+
+  const start = useCallback(async () => {
+    if (busyRef.current || !date || submitted) {
+      return;
+    }
+
+    if (mode === "SUBMIT" && needsReconciliation) {
+      setStatus(
+        "Попереднє подання потребує звірки архіву."
+      );
+      return;
+    }
+
+    if (
+      mode === "SUBMIT" &&
+      !window.confirm("Підтвердити офіційне подання звіту?")
+    ) {
+      return;
+    }
+
+    busyRef.current = true;
+    setBusy(true);
+    setChallenge(null);
+    setStatus("Перевірка авторизації ProFin...");
+
+    let sessionAttempt:
+      Pick<Challenge, "date" | "issuedAt"> | null = null;
+
+    try {
+      const response = await fetch(
+        `/api/shifts/reports/validate?date=${encodeURIComponent(date)}`,
+        {
+          method: "GET",
+          credentials: "same-origin",
+          cache: "no-store"
+        }
+      );
+
+      const result =
+        await response.json() as ApiResponse;
+
+      if (!response.ok || result.ok !== true) {
+        throw new Error(
+          result.userMessage ||
+          result.code ||
+          "SHIFT_AUTH_FAILED"
+        );
+      }
+
+      if (activeDateRef.current !== date) {
+        throw new Error("SHIFT_DATE_CHANGED");
+      }
+
+      if (
+        result.code === "SHIFT_SESSION_READY" &&
+        result.data?.authenticationMode === "PROFIN_SESSION"
+      ) {
+        sessionAttempt = {
+          date,
+          issuedAt: Date.now()
+        };
+      } else {
+        if (
+          result.code !== "SHIFT_GOOGLE_CHALLENGE_READY" ||
+          !result.data?.clientId ||
+          !result.data?.nonce
+        ) {
+          throw new Error("GOOGLE_CHALLENGE_FAILED");
+        }
+
+        setChallenge({
+          clientId: result.data.clientId,
+          nonce: result.data.nonce,
+          date,
+          issuedAt: Date.now()
+        });
+
+        setStatus(
+          "Підтвердіть Google-акаунт кнопкою нижче."
+        );
+      }
+    } catch (error) {
+      setStatus(
+        error instanceof Error
+          ? error.message
+          : "SHIFT_AUTH_FAILED"
+      );
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+
+    if (sessionAttempt) {
+      await submit(null, sessionAttempt);
+    }
+  }, [
+    date,
+    mode,
+    submitted,
+    needsReconciliation,
+    submit
+  ]);
 
   useEffect(() => {
     const element = buttonRef.current;
@@ -500,14 +538,16 @@ setStatus(
 
   return (
     <div>
-      <Script
-        src="https://accounts.google.com/gsi/client"
-        strategy="afterInteractive"
-        onReady={() => setScriptReady(true)}
-        onError={() => {
-          setStatus("GOOGLE_GIS_LOAD_FAILED");
-        }}
-      />
+      {challenge && (
+  <Script
+    src="https://accounts.google.com/gsi/client"
+    strategy="afterInteractive"
+    onReady={() => setScriptReady(true)}
+    onError={() => {
+      setStatus("GOOGLE_GIS_LOAD_FAILED");
+    }}
+  />
+)}
 
       <button
   type="button"

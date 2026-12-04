@@ -1,6 +1,6 @@
 import {
   issueShiftGoogleChallenge,
-  requireShiftGoogleToken,
+  requireShiftReportProof,
   SHIFT_GOOGLE_COOKIE,
   SHIFT_GOOGLE_PATH,
   SHIFT_GOOGLE_TTL
@@ -19,7 +19,8 @@ import {
 import { AppError } from "@/lib/server/errors";
 
 import {
-  requireR3BabVerifiedIdentity
+  requireR3BabReportIdentity,
+  isBabSessionIdentity
 } from "@/lib/server/r3-bab-identity";
 
 import {
@@ -51,6 +52,7 @@ const VERSION = "PROFIN_R3_05_03C_VALIDATE_V1";
 
 type ReadResponse = {
   result?: {
+    authenticationMode?: string;
     authorized?: boolean;
     isOwner?: boolean;
     readOnly?: boolean;
@@ -513,13 +515,28 @@ export async function GET(request: Request) {
       context.activeYear
     );
 
-    await requireR3BabVerifiedIdentity(
-      context,
-      date
-    );
+    const identity =
+  await requireR3BabReportIdentity(
+    context,
+    date
+  );
 
-    const challenge =
-      issueShiftGoogleChallenge(context, date);
+if (isBabSessionIdentity(identity)) {
+  return noStore(
+    apiOk(
+      requestId,
+      {
+        authenticationMode: "PROFIN_SESSION",
+        canSubmit: false
+      },
+      "Сесію ProFin підтверджено.",
+      "SHIFT_SESSION_READY"
+    )
+  );
+}
+
+const challenge =
+  issueShiftGoogleChallenge(context, date);
 
     const response = apiOk(
       requestId,
@@ -673,13 +690,13 @@ export async function POST(request: Request) {
     }
 
     const identity =
-  await requireR3BabVerifiedIdentity(
+  await requireR3BabReportIdentity(
     context,
     date
   );
 
-const googleProof =
-  await requireShiftGoogleToken(
+const proof =
+  await requireShiftReportProof(
     request,
     context,
     date,
@@ -714,7 +731,14 @@ const adapter =
       result.authorized !== true ||
       result.readOnly !== true ||
       result.canSubmit !== false ||
-      typeof result.isOwner !== "boolean"
+typeof result.isOwner !== "boolean" ||
+(
+  isBabSessionIdentity(identity) &&
+  (
+    result.authenticationMode !== "PROFIN_SESSION" ||
+    result.isOwner !== false
+  )
+)
     ) {
       fail(
         502,
@@ -748,13 +772,16 @@ const adapter =
         body,
         context,
         {
-        userId: context.userId,
-        tokenVerifiedForRequest:
-        googleProof.tokenVerifiedForRequest,
-        appsScriptAclVerified:
-        result.authorized === true &&
-        result.readOnly === true
-        },
+  userId: context.userId,
+  authenticationMode: proof.authenticationMode,
+  sessionAuthorizationVerified:
+    proof.sessionAuthorizationVerified,
+  tokenVerifiedForRequest:
+    proof.tokenVerifiedForRequest,
+  appsScriptAclVerified:
+    result.authorized === true &&
+    result.readOnly === true
+},
         snapshot,
         "READ_ONLY_PREVALIDATION"
       );
@@ -767,7 +794,10 @@ const adapter =
           decision: "READ_ONLY_VALIDATION",
           date,
           revisionVerified: true,
-          googleIdentityVerified: true,
+          authenticationMode: proof.authenticationMode,
+          googleIdentityVerified: proof.googleSubjectMatched,
+          sessionAuthorizationVerified:
+          proof.sessionAuthorizationVerified,
           appsScriptAclVerified: true,
           requiresDomainReview:
             validation.requiresDomainReview,

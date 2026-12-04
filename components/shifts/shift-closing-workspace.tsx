@@ -7,6 +7,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 
 import {
+  ApiClientError,
   apiRequest,
   getApiErrorMessage
 } from "@/lib/client/api-client";
@@ -69,7 +70,11 @@ type FinancialSnapshot = {
 
 type SecureReadData = {
   decision: "READ_ONLY";
-  identityLinkVerified: true;
+  authenticationMode:
+  "PROFIN_SESSION" | "GOOGLE_IDENTITY";
+
+identityLinkVerified: boolean;
+sessionAuthorizationVerified: boolean;
   appsScriptAclVerified: true;
   snapshot: FinancialSnapshot;
   canSubmit: false;
@@ -78,7 +83,11 @@ type SecureReadData = {
 type ShiftAclData = {
   decision: "PASS";
   isOwner: boolean;
-  identityLinkVerified: true;
+  authenticationMode:
+  "PROFIN_SESSION" | "GOOGLE_IDENTITY";
+
+identityLinkVerified: boolean;
+sessionAuthorizationVerified: boolean;
   appsScriptAclVerified: true;
   canSubmit: false;
 };
@@ -215,10 +224,12 @@ const [readStatus, setReadStatus] = useState(
   "Оберіть дату для завантаження фінансових даних."
 );
 
+const [needsGoogleLink, setNeedsGoogleLink] =
+  useState(false);
 
-  const activeRequest = useRef<AbortController | null>(
-    null
-  );
+const activeRequest = useRef<AbortController | null>(
+  null
+);
 
     useEffect(() => {
   return () => activeRequest.current?.abort();
@@ -579,7 +590,7 @@ function checkFormLocally() {
 
 setValidationStatus(
   draftReady
-    ? "Анкета заповнена. Можна виконати захищену Google-перевірку."
+    ? "Анкета заповнена. Можна виконати серверну перевірку."
     : "Перевірте заповнення анкети."
 );
 }
@@ -607,9 +618,10 @@ setOfficialReportSent(false);
 setValidationStatus("");
 setChecking(true);
 setReadStatus("Завантаження фінансових даних ProFin…");
+setNeedsGoogleLink(false);
 
-  try {
-    const response = await apiRequest<SecureReadData>(
+try {
+  const response = await apiRequest<SecureReadData>(
       `/api/shifts/reports/secure-read?date=${encodeURIComponent(shiftDate)}&mode=snapshot`,
       {
         method: "GET",
@@ -625,7 +637,16 @@ setReadStatus("Завантаження фінансових даних ProFin�
     if (
       response.code !== "R3_BAB_READ_ONLY" ||
       result?.decision !== "READ_ONLY" ||
-      result.identityLinkVerified !== true ||
+      !(
+  (
+    result.authenticationMode === "GOOGLE_IDENTITY" &&
+    result.identityLinkVerified === true
+  ) ||
+  (
+    result.authenticationMode === "PROFIN_SESSION" &&
+    result.sessionAuthorizationVerified === true
+  )
+) ||
       result.appsScriptAclVerified !== true ||
       result.canSubmit !== false ||
       !data ||
@@ -682,15 +703,21 @@ setReadStatus(
 );
 
   } catch (error) {
-    if (!controller.signal.aborted) {
-      setSnapshot(null);
-      setReadStatus(
-        getApiErrorMessage(
-          error,
-          "Не вдалося завантажити фінансові дані."
-        )
-      );
-    }
+  if (!controller.signal.aborted) {
+    setSnapshot(null);
+
+    setNeedsGoogleLink(
+      error instanceof ApiClientError &&
+      error.code === "R3_BAB_GOOGLE_LINK_REQUIRED"
+    );
+
+    setReadStatus(
+      getApiErrorMessage(
+        error,
+        "Не вдалося завантажити фінансові дані."
+      )
+    );
+  }
   } finally {
     if (activeRequest.current === controller) {
       setChecking(false);
@@ -735,15 +762,15 @@ setOfficialReportSent(false);
 setValidationStatus("");
 
 setShiftDate(event.target.value);
-  setComment("");
+setComment("");
+setNeedsGoogleLink(false);
 
-  setReadStatus(
-    "Завантажте фінансові дані для обраної дати."
-  );
+setReadStatus(
+  "Завантажте фінансові дані для обраної дати."
+);
 }}
-
   aria-label="Дата зміни"
-  />
+/>
 
 <div className={styles.adminNameField}>
   <label
@@ -826,9 +853,9 @@ setShiftDate(event.target.value);
 
             <div className={styles.rule} />
             <p className={styles.explain}>
-              Далі — сім показників, звірка чотирьох рахунків,
-              розбіжності та коментар адміністратора.
-            </p>
+  Далі — сім показників, звірка рахунків,
+  розбіжності та коментар адміністратора.
+</p>
             <div className={styles.controlbar}>
                             <button
                 type="button"
@@ -846,9 +873,11 @@ setShiftDate(event.target.value);
   {readStatus}
 </span>
 
-<a href="/shifts/google-account-link">
-  Прив'язати Google-акаунт
-</a>
+{needsGoogleLink && (
+  <a href="/shifts/google-account-link">
+    Прив'язати Google-акаунт
+  </a>
+)}
             </div>
       
           </div>
@@ -997,19 +1026,21 @@ setShiftDate(event.target.value);
 
           <div className={styles.banner}>ЗВІРКА РАХУНКІВ ЗА ЗМІНУ</div>
           <p className={styles.note}>
-          Надходження, виплати та перекази отримано з фінансового ядра.
-          Підсумковий залишок не обчислюємо в браузері.
-          Початкові залишки підтверджує власник.
-          </p>
+  Адміністратор і власник можуть ввести
+  відсутні початкові залишки.
+  Офіційне підтвердження виконує власник.
+</p>
 
           
 <div
   className={styles.card}
   hidden={!snapshot?.initialBalancesRequired}
 >
-  <strong>
-    Початкові залишки для першого офіційного звіту
-  </strong>
+  <p className={styles.note}>
+  Адміністратор і власник можуть ввести
+  відсутні початкові залишки.
+  Офіційне підтвердження виконує власник.
+</p>
 
   <p className={styles.note}>
     Адміністратор і власник можуть ввести залишки
@@ -1064,9 +1095,8 @@ setShiftDate(event.target.value);
       }}
     />
 
-    Підтверджую початкові залишки
-    всіх чотирьох рахунків
-  </label>
+    Підтверджую введені початкові залишки
+</label>
 
   {!ownerVerified && (
     <p className={styles.note} role="status">
@@ -1263,7 +1293,7 @@ setShiftDate(event.target.value);
         
 <footer className={styles.foot}>
   <span className={styles.note}>
-    7 показників · 4 рахунки · єдиний серверний запис
+    7 показників · {activeAccounts.length} {activeAccounts.length === 4 ? "рахунки" : "рахунків"} · єдиний серверний запис
   </span>
 
   {submitReady ? (

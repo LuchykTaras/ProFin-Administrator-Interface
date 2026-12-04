@@ -22,11 +22,11 @@ import type {
 } from "@/lib/server/session";
 
 import {
-  requireR3BabVerifiedIdentity
+  requireR3BabReportIdentity
 } from "@/lib/server/r3-bab-identity";
 
 import {
-  requireShiftGoogleToken
+  requireShiftReportProof
 } from "@/lib/server/r3-shift-google-proof";
 
 import {
@@ -257,28 +257,33 @@ export async function POST(request: Request) {
     }
 
     const identity =
-      await requireR3BabVerifiedIdentity(
-        context,
-        report.date
+  await requireR3BabReportIdentity(
+    context,
+    report.date
+  );
+
+const proof = await requireShiftReportProof(
+  request,
+  context,
+  report.date,
+  identity
+);
+
+const authorized =
+  proof.authenticationMode === "PROFIN_SESSION"
+    ? proof.sessionAuthorizationVerified === true
+    : (
+        proof.tokenVerifiedForRequest === true &&
+        proof.googleSubjectMatched === true
       );
 
-    const proof = await requireShiftGoogleToken(
-      request,
-      context,
-      report.date,
-      identity
-    );
-
-    if (
-      proof.tokenVerifiedForRequest !== true ||
-      proof.googleSubjectMatched !== true
-    ) {
-      reject(
-        403,
-        "SHIFT_SUBMIT_GOOGLE_REQUIRED",
-        "Google Identity не підтверджено."
-      );
-    }
+if (!authorized) {
+  reject(
+    403,
+    "SHIFT_SUBMIT_IDENTITY_REQUIRED",
+    "Авторизацію подання не підтверджено."
+  );
+}
 
     writerInvoked = true;
 
@@ -335,7 +340,8 @@ export async function POST(request: Request) {
         requestId,
         {
           decision: "SUBMITTED",
-          reportId: result.reportId,
+          authenticationMode: proof.authenticationMode,
+         reportId: result.reportId,
           submittedAt: result.submittedAt,
           status: result.status,
           idempotencyReplayed:
