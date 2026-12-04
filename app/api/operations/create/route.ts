@@ -91,6 +91,8 @@ const ALLOWED_OPERATION_KEYS = new Set([
   "vaccineCost",
   "vaccineSeries",
   "storedVaccineId",
+  "newStatus",
+  "actualDate",
   "assetName",
   "assetCategory",
   "assetAmortization",

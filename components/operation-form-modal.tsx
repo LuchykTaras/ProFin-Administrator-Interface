@@ -238,10 +238,16 @@ const CREATE_OPERATION_FIELD_MAP = {
     "vaccineSeries",
 
   storedVaccineId:
-    "storedVaccineId",
+  "storedVaccineId",
 
-  assetName:
-    "assetName",
+newStatus:
+  "newStatus",
+
+actualDate:
+  "actualDate",
+
+assetName:
+  "assetName",
 
   assetCategory:
     "assetCategory",
@@ -495,8 +501,14 @@ function buildCreateOperationInput(
   }
 
 
-      return operation as
-     CreateOperationInput;
+      if (
+  operation.type === "Вакцина" &&
+  operation.category === "Зміна статусу"
+) {
+  operation.newStatus = operation.article;
+}
+
+return operation as CreateOperationInput;
 }
 
 function FieldControl({

@@ -273,10 +273,16 @@ export type CreateOperationInput = {
     string | null;
 
   storedVaccineId?:
-    string | null;
+  string | null;
 
-  assetName?:
-    string | null;
+newStatus?:
+  string | null;
+
+actualDate?:
+  string | null;
+
+assetName?:
+  string | null;
 
   assetCategory?:
     string | null;
