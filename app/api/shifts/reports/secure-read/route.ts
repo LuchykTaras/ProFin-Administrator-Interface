@@ -22,9 +22,12 @@ import {
 } from "@/lib/server/session";
 
 import {
-  SHIFT_ACCOUNT_NAMES,
   SHIFT_KPI_KEYS
 } from "@/lib/contracts/shift-official-submit";
+
+import {
+  shiftAccountsForDate
+} from "@/lib/contracts/shift-account-schema";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -112,18 +115,19 @@ function validateSnapshot(value: unknown, date: string) {
   }
 
   const s = value as Record<string, unknown>;
+const accountKeys = shiftAccountsForDate(date);
 
   if (
-    s.date !== date ||
-    typeof s.revision !== "string" ||
-    !/^[a-f0-9]{64}$/.test(s.revision) ||
-    !Array.isArray(s.metrics) ||
-    s.metrics.length !== SHIFT_KPI_KEYS.length ||
-    !Array.isArray(s.accounts) ||
-    s.accounts.length !== SHIFT_ACCOUNT_NAMES.length
-  ) {
-    throw invalidSnapshot();
-  }
+  s.date !== date ||
+  typeof s.revision !== "string" ||
+  !/^[a-f0-9]{64}$/.test(s.revision) ||
+  !Array.isArray(s.metrics) ||
+  s.metrics.length !== SHIFT_KPI_KEYS.length ||
+  !Array.isArray(s.accounts) ||
+  s.accounts.length !== accountKeys.length
+) {
+  throw invalidSnapshot();
+}
 
   const metricKeys = new Set<string>();
 
@@ -165,11 +169,11 @@ function validateSnapshot(value: unknown, date: string) {
     const account = entry as Record<string, unknown>;
 
     if (
-      typeof account.name !== "string" ||
-      !SHIFT_ACCOUNT_NAMES.some(
-        name => name === account.name
-      ) ||
-      accountNames.has(account.name) ||
+  typeof account.name !== "string" ||
+  !accountKeys.some(
+    name => name === account.name
+  ) ||
+  accountNames.has(account.name) ||
       ![
         "receipts",
         "payouts",
@@ -195,15 +199,15 @@ function validateSnapshot(value: unknown, date: string) {
   }
 
   if (
-    !SHIFT_KPI_KEYS.every(
-      key => metricKeys.has(key)
-    ) ||
-    !SHIFT_ACCOUNT_NAMES.every(
-      name => accountNames.has(name)
-    )
-  ) {
-    throw invalidSnapshot();
-  }
+  !SHIFT_KPI_KEYS.every(
+    key => metricKeys.has(key)
+  ) ||
+  !accountKeys.every(
+    name => accountNames.has(name)
+  )
+) {
+  throw invalidSnapshot();
+}
 
   return {
     version: s.version,

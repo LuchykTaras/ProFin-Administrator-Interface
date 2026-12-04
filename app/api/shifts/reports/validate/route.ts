@@ -33,9 +33,12 @@ import {
 } from "@/lib/server/operational-command-utils";
 
 import {
-  SHIFT_REPORT_ACCOUNT_KEYS,
   SHIFT_REPORT_METRIC_KEYS
 } from "@/lib/contracts/shift-report-submission";
+
+import {
+  shiftAccountsForDate
+} from "@/lib/contracts/shift-account-schema";
 
 import {
   validateShiftReportSubmission
@@ -225,10 +228,30 @@ function validateTrustedSnapshot(
 
 
   const firstOfficial =
-    input.initialBalancesRequired === true;
+  input.initialBalancesRequired === true;
 
-  let initialBalances:
-    Record<string, unknown> | null = null;
+const accountKeys = shiftAccountsForDate(date);
+const snapshotAccounts = input.accounts;
+
+const missingOpeningKeys = accountKeys.filter(
+  name => snapshotAccounts.some(
+    (entry: unknown) =>
+      isRecord(entry) &&
+      entry.name === name &&
+      entry.opening === null
+  )
+);
+
+if (firstOfficial !== (missingOpeningKeys.length > 0)) {
+  fail(
+    502,
+    "SHIFT_OPENING_STATE_CONFLICT",
+    "Стан початкових залишків не відповідає ядру."
+  );
+}
+
+let initialBalances:
+  Record<string, unknown> | null = null;
 
   if (firstOfficial) {
     if (!trustedOwner) {
@@ -248,9 +271,9 @@ function validateTrustedSnapshot(
     }
 
     exactKeys(
-      body.initialBalances,
-      SHIFT_REPORT_ACCOUNT_KEYS
-    );
+  body.initialBalances,
+  missingOpeningKeys
+  );
 
     initialBalances =
       body.initialBalances as Record<string, unknown>;
@@ -272,10 +295,10 @@ function validateTrustedSnapshot(
       const name = entry.name;
 
       if (
-        typeof name !== "string" ||
-        !SHIFT_REPORT_ACCOUNT_KEYS.some(k => k === name) ||
-        accountNames.has(name)
-      ) {
+    typeof name !== "string" ||
+     !accountKeys.some(k => k === name) ||
+     accountNames.has(name)
+     ) {
         return fail(
           502,
           "SHIFT_ACCOUNT_SCHEMA_INVALID",
@@ -329,20 +352,20 @@ function validateTrustedSnapshot(
         );
       }
 
-      if (
-        firstOfficial &&
-        entry.opening !== null
-      ) {
-        return fail(
-          502,
-          "SHIFT_OPENING_STATE_CONFLICT",
-          "Стан початкових залишків не відповідає ядру."
-        );
-      }
+      const openingRequired =
+  entry.opening === null;
 
-      const opening = firstOfficial
-        ? initialBalances?.[name]
-        : entry.opening;
+if (openingRequired && !firstOfficial) {
+  return fail(
+    502,
+    "SHIFT_OPENING_STATE_CONFLICT",
+    "Стан початкових залишків не відповідає ядру."
+  );
+}
+
+const opening = openingRequired
+  ? initialBalances?.[name]
+  : entry.opening;
 
       if (
         typeof opening !== "number" ||
@@ -356,13 +379,13 @@ function validateTrustedSnapshot(
         );
       }
 
-      if (firstOfficial && opening < 0) {
-        return fail(
-          400,
-          "SHIFT_OPENING_NEGATIVE",
-          "Початковий залишок не може бути від'ємним."
-        );
-      }
+      if (openingRequired && opening < 0) {
+  return fail(
+    400,
+    "SHIFT_OPENING_NEGATIVE",
+    "Початковий залишок не може бути від'ємним."
+  );
+}
 
       const expectedEnd = Math.round(
         (
@@ -398,19 +421,20 @@ function validateTrustedSnapshot(
 
       accountNames.add(name);
 
-      return {
-        name,
-        expectedEnd
-      };
+return {
+  name,
+  expectedEnd,
+  openingRequired
+};
 
-    });
+});
 
   if (
-    accounts.length !== SHIFT_REPORT_ACCOUNT_KEYS.length ||
-    !SHIFT_REPORT_ACCOUNT_KEYS.every(
-      key => accountNames.has(key)
-    )
-  ) {
+  accounts.length !== accountKeys.length ||
+  !accountKeys.every(
+    key => accountNames.has(key)
+  )
+   ) {
     fail(
       502,
       "SHIFT_ACCOUNT_COUNT_INVALID",
@@ -622,9 +646,9 @@ export async function POST(request: Request) {
     );
 
     exactKeys(
-      body.accounts,
-      SHIFT_REPORT_ACCOUNT_KEYS
-    );
+  body.accounts,
+  shiftAccountsForDate(date)
+   );
 
     if (
       process.env.PROFIN_R3_BAB_ACL_BRIDGE_ENABLED !==

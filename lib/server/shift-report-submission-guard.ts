@@ -2,9 +2,12 @@
 import "server-only";
 
 import {
-  SHIFT_REPORT_ACCOUNT_KEYS,
   SHIFT_REPORT_METRIC_KEYS
 } from "@/lib/contracts/shift-report-submission";
+
+import {
+  shiftAccountsForDate
+} from "@/lib/contracts/shift-account-schema";
 
 import type {
   ShiftReportAccountKey,
@@ -36,9 +39,10 @@ type TrustedSnapshot = {
     auto: number | null;
   }>;
 
-  accounts: ReadonlyArray<{
+    accounts: ReadonlyArray<{
     name: string;
     expectedEnd: number | null;
+    openingRequired: boolean;
   }>;
 };
 
@@ -237,6 +241,27 @@ export function validateShiftReportSubmission(
 
   const date = dateOnly(row.date, context.activeYear);
 
+const accountKeys = shiftAccountsForDate(date);
+
+const missingOpeningKeys = accountKeys.filter(
+  name => snapshot.accounts.some(
+    account =>
+      account.name === name &&
+      account.openingRequired === true
+  )
+);
+
+if (
+  snapshot.initialBalancesRequired !==
+  (missingOpeningKeys.length > 0)
+) {
+  reject(
+    409,
+    "SHIFT_OPENING_STATE_CONFLICT",
+    "Стан початкових залишків не відповідає ядру."
+  );
+}
+
   if (
     date !== snapshot.date ||
     typeof row.revision !== "string" ||
@@ -281,11 +306,12 @@ export function validateShiftReportSubmission(
   );
 
   if (
-    snapshot.metrics.length !== SHIFT_REPORT_METRIC_KEYS.length ||
-    sourceMetrics.size !== SHIFT_REPORT_METRIC_KEYS.length ||
-    snapshot.accounts.length !== SHIFT_REPORT_ACCOUNT_KEYS.length ||
-    sourceAccounts.size !== SHIFT_REPORT_ACCOUNT_KEYS.length
-  ) {
+  snapshot.metrics.length !== SHIFT_REPORT_METRIC_KEYS.length ||
+  sourceMetrics.size !== SHIFT_REPORT_METRIC_KEYS.length ||
+  snapshot.accounts.length !== accountKeys.length ||
+  sourceAccounts.size !== accountKeys.length ||
+  !accountKeys.every(name => sourceAccounts.has(name))
+) {
     reject(
       409,
       "SHIFT_SNAPSHOT_SCHEMA_MISMATCH",
@@ -342,13 +368,13 @@ export function validateShiftReportSubmission(
   }
 
   const accountInput = object(
-    row.accounts,
-    SHIFT_REPORT_ACCOUNT_KEYS
-  );
+  row.accounts,
+  accountKeys
+);
 
-  const accounts = {} as ShiftReportSubmissionDraft["accounts"];
+const accounts: ShiftReportSubmissionDraft["accounts"] = {};
 
-  for (const name of SHIFT_REPORT_ACCOUNT_KEYS) {
+for (const name of accountKeys) {
     const item = object(
       accountInput[name],
       ["actualEnd"],
@@ -420,8 +446,8 @@ export function validateShiftReportSubmission(
     };
   }
 
-  const initialBalances =
-    {} as Record<ShiftReportAccountKey, number>;
+  const initialBalances:
+  Partial<Record<ShiftReportAccountKey, number>> = {};
 
   if (snapshot.initialBalancesRequired === true) {
     if (
@@ -436,12 +462,12 @@ export function validateShiftReportSubmission(
     }
 
     const source = object(
-      row.initialBalances,
-      SHIFT_REPORT_ACCOUNT_KEYS
-    );
+  row.initialBalances,
+  missingOpeningKeys
+);
 
-    for (const name of SHIFT_REPORT_ACCOUNT_KEYS) {
-      const value = number(source[name]);
+for (const name of missingOpeningKeys) {
+  const value = number(source[name]);
 
       if (value < 0) {
         reject(

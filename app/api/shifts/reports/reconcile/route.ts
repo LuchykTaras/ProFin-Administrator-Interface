@@ -1,3 +1,6 @@
+import {
+  shiftAccountsForDate
+} from "@/lib/contracts/shift-account-schema";
 
 import { createHash } from "node:crypto";
 
@@ -238,7 +241,8 @@ export async function POST(request: Request) {
         key.toLowerCase() &&
       result.payloadSha256 === payloadSha256 &&
       result.archiveRows?.reports === 1 &&
-      result.archiveRows?.details === 4 &&
+      result.archiveRows?.details ===
+      shiftAccountsForDate(report.date).length &&
       result.archiveRows?.kpi === 7;
 
     if (!verified) {

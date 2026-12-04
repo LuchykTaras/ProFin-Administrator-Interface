@@ -1,3 +1,6 @@
+import {
+  shiftAccountsForDate
+} from "@/lib/contracts/shift-account-schema";
 
 import {
   parseOfficialShiftSubmission,
@@ -207,6 +210,17 @@ export async function POST(request: Request) {
     const report =
       parseOfficialShiftSubmission(unknownBody);
 
+      if (
+  report.confirmInitialBalances &&
+  context.role !== "OWNER"
+) {
+  reject(
+    403,
+    "SHIFT_OWNER_OPENING_REQUIRED",
+    "Початкові залишки підтверджує тільки власник."
+  );
+}
+
     if (
       Number(report.date.slice(0, 4)) !==
       context.activeYear
@@ -300,7 +314,8 @@ export async function POST(request: Request) {
         result.status || ""
       ) ||
       result.archiveRows?.reports !== 1 ||
-      result.archiveRows?.details !== 4 ||
+      result.archiveRows?.details !==
+  shiftAccountsForDate(report.date).length ||
       result.archiveRows?.kpi !== 7 ||
       !(
         result.writesPerformed === true ||

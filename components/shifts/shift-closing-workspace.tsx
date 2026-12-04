@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  shiftAccountsForDate
+} from "@/lib/contracts/shift-account-schema";
+
 import { useEffect, useRef, useState } from "react";
 
 import {
@@ -82,9 +86,10 @@ type ShiftAclData = {
 
 const ACCOUNTS = [
   { key: "cash", name: "Каса, грн", title: "Каса" },
-  { key: "abank", name: "Рахунок А-Банк, грн", title: "Приват Банк" },
+  { key: "abank", name: "Рахунок А-Банк, грн", title: "А-Банк" },
   { key: "mono", name: "Рахунок Моно, грн", title: "Моно" },
-    { key: "safe", name: "Сейф", title: "Сейф" }
+  { key: "safe", name: "Сейф", title: "Сейф" },
+  { key: "privat", name: "Рахунок Приват Банк, грн", title: "Приват Банк" }
 ] as const;
 
 function formatValue(
@@ -155,6 +160,21 @@ const [checking, setChecking] = useState(false);
 
 const [snapshot, setSnapshot] =
   useState<FinancialSnapshot | null>(null);
+
+const activeAccounts = ACCOUNTS.filter(
+  account =>
+    shiftAccountsForDate(shiftDate)
+      .includes(account.name)
+);
+
+const missingOpeningAccounts = activeAccounts.filter(
+  account =>
+    snapshot?.accounts.some(
+      item =>
+        item.name === account.name &&
+        item.opening === null
+    ) === true
+);
 
 const [kpiEntries, setKpiEntries] = useState<
   Record<string, {
@@ -378,8 +398,8 @@ function buildReportDraft():
   const accounts =
     {} as ShiftReportSubmissionDraft["accounts"];
 
-  for (const account of ACCOUNTS) {
-    const entry = accountEntries[account.name];
+  for (const account of activeAccounts) {
+  const entry = accountEntries[account.name];
 
     const raw = entry?.actualEnd.trim() ?? "";
 
@@ -428,10 +448,10 @@ function buildReportDraft():
       ShiftReportSubmissionDraft["initialBalances"]
     >;
 
-  for (const account of ACCOUNTS) {
-    const opening = parseOpeningBalance(
-      openingEntries[account.name]
-    );
+  for (const account of missingOpeningAccounts) {
+  const opening = parseOpeningBalance(
+    openingEntries[account.name]
+  );
 
     if (opening === null) {
       return null;
@@ -496,7 +516,7 @@ function checkFormLocally() {
     return;
   }
 
-  const invalidAccount = ACCOUNTS.find(account => {
+  const invalidAccount = activeAccounts.find(account => {
     const value =
       accountEntries[account.name]?.actualEnd?.trim();
 
@@ -528,7 +548,7 @@ function checkFormLocally() {
   }
 
   if (snapshot.initialBalancesRequired) {
-  const missingOpening = ACCOUNTS.find(
+  const missingOpening = missingOpeningAccounts.find(
     account =>
       parseOpeningBalance(
         openingEntries[account.name]
@@ -614,13 +634,13 @@ setReadStatus("Завантаження фінансових даних ProFin�
       !Array.isArray(data.metrics) ||
       !Array.isArray(data.accounts) ||
       data.metrics.length !== KPI.length ||
-      data.accounts.length !== ACCOUNTS.length ||
-      !KPI.every(item =>
-        data.metrics.some(metric => metric.key === item.key)
-      ) ||
-      !ACCOUNTS.every(item =>
-        data.accounts.some(account => account.name === item.name)
-      )
+      data.accounts.length !== activeAccounts.length ||
+!KPI.every(item =>
+  data.metrics.some(metric => metric.key === item.key)
+) ||
+!activeAccounts.every(item =>
+  data.accounts.some(account => account.name === item.name)
+)
     ) {
       throw new Error(
         "Фінансовий SNAPSHOT не пройшов перевірку."
@@ -658,7 +678,7 @@ setOwnerVerified(isVerifiedOwner);
 setSnapshot(data);
 
 setReadStatus(
-  "Отримано 7 KPI та 4 рахунки. Режим: тільки читання."
+  `Отримано 7 KPI та ${data.accounts.length} рахунки. Режим: тільки читання.`
 );
 
   } catch (error) {
@@ -994,13 +1014,11 @@ setShiftDate(event.target.value);
   </p>
 
   <div className={styles.initialGrid}>
-    {ACCOUNTS.map(account => (
-      <div key={account.key}>
-        <label htmlFor={`initial_${account.key}`}>
-          {account.key === "abank"
-  ? "Рахунок Приват Банк, грн"
-  : account.name}
-        </label>
+    {missingOpeningAccounts.map(account => (
+  <div key={account.key}>
+    <label htmlFor={`initial_${account.key}`}>
+      {account.name}
+    </label>
 
         <input
           id={`initial_${account.key}`}
@@ -1058,8 +1076,8 @@ setShiftDate(event.target.value);
 </div>
 
 
-          {ACCOUNTS.map(account => (
-            <div className={`${styles.card} ${styles.account}`} key={account.key}>
+          {activeAccounts.map(account => (
+  <div className={`${styles.card} ${styles.account}`} key={account.key}>
               <div className={styles.cardTop}>
                 <h3 className={styles.accountTitle}>{account.title}</h3>
                 <span className={styles.statusPill}>Не перевірено</span>
@@ -1076,7 +1094,9 @@ setShiftDate(event.target.value);
                </div>
               <div className={styles.accountSmallValue}>
   {item.field === "opening" &&
-  snapshot?.initialBalancesRequired
+  missingOpeningAccounts.some(
+    item => item.name === account.name
+  )
     ? (() => {
         const value = parseOpeningBalance(
           openingEntries[account.name]

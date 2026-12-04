@@ -232,11 +232,7 @@ function ReportDetails({
                   <div key={key}>
                     <span>{key}</span>
                     <strong>
-             {key === "Рахунок" &&
-            String(value) === "Рахунок А-Банк, грн" &&
-            report.shiftDate >= "2026-11-27"
-            ? "Рахунок Приват Банк, грн"
-            : String(value)}
+             {String(value)}
             </strong>
                   </div>
                 ))}

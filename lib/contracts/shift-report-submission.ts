@@ -12,12 +12,12 @@ export const SHIFT_REPORT_METRIC_KEYS = [
   "newClients"
 ] as const;
 
-export const SHIFT_REPORT_ACCOUNT_KEYS = [
-  "Каса, грн",
-  "Рахунок А-Банк, грн",
-  "Рахунок Моно, грн",
-  "Сейф"
-] as const;
+import {
+  SHIFT_ALL_ACCOUNTS
+} from "@/lib/contracts/shift-account-schema";
+
+export const SHIFT_REPORT_ACCOUNT_KEYS =
+  SHIFT_ALL_ACCOUNTS;
 
 export type ShiftReportMetricKey =
   (typeof SHIFT_REPORT_METRIC_KEYS)[number];
@@ -45,17 +45,17 @@ export type ShiftReportSubmissionDraft = {
     ShiftReportMetricInput
   >;
 
-  accounts: Record<
-    ShiftReportAccountKey,
-    ShiftReportAccountInput
-  >;
+  accounts: Partial<Record<
+  ShiftReportAccountKey,
+  ShiftReportAccountInput
+>>;
 
-  confirmInitialBalances?: boolean;
+confirmInitialBalances?: boolean;
 
-  initialBalances?: Record<
-    ShiftReportAccountKey,
-    number
-  >;
+initialBalances?: Partial<Record<
+  ShiftReportAccountKey,
+  number
+>>;
 
   comment?: string | null;
 };

@@ -12,12 +12,13 @@ export const SHIFT_KPI_KEYS = [
   "newClients"
 ] as const;
 
-export const SHIFT_ACCOUNT_NAMES = [
-  "Каса, грн",
-  "Рахунок А-Банк, грн",
-  "Рахунок Моно, грн",
-  "Сейф"
-] as const;
+import {
+  SHIFT_ALL_ACCOUNTS,
+  shiftAccountsForDate
+} from "@/lib/contracts/shift-account-schema";
+
+export const SHIFT_ACCOUNT_NAMES =
+  SHIFT_ALL_ACCOUNTS;
 
 export type ShiftKpiKey =
   typeof SHIFT_KPI_KEYS[number];
@@ -40,7 +41,9 @@ export type OfficialShiftSubmission = {
   adminFullName: string;
   revision: string;
   metrics: Record<ShiftKpiKey, ShiftMetricInput>;
-  accounts: Record<ShiftAccountName, ShiftAccountInput>;
+  accounts: Partial<
+  Record<ShiftAccountName, ShiftAccountInput>
+>;
   initialBalances: Partial<
     Record<ShiftAccountName, number>
   >;
@@ -192,16 +195,18 @@ function parseMetrics(
 }
 
 function parseAccounts(
-  input: unknown
+  input: unknown,
+  date: string
 ): OfficialShiftSubmission["accounts"] {
   const source = asObject(input);
+  const names = shiftAccountsForDate(date);
 
-  exactKeys(source, SHIFT_ACCOUNT_NAMES);
+  exactKeys(source, names);
 
   const accounts =
     {} as OfficialShiftSubmission["accounts"];
 
-  for (const name of SHIFT_ACCOUNT_NAMES) {
+  for (const name of names) {
     const item = asObject(source[name]);
 
     exactKeys(item, ["actualEnd", "comment"]);
@@ -235,17 +240,16 @@ function parseAccounts(
 
 function parseInitialBalances(
   input: unknown,
-  confirmed: boolean
+  confirmed: boolean,
+  date: string
 ): OfficialShiftSubmission["initialBalances"] {
   const source = asObject(input);
   const provided = Object.keys(source);
+  const names = shiftAccountsForDate(date);
 
   if (
     provided.some(
-      name =>
-        !SHIFT_ACCOUNT_NAMES.includes(
-          name as ShiftAccountName
-        )
+      name => !names.some(key => key === name)
     )
   ) {
     return fail(
@@ -253,29 +257,29 @@ function parseInitialBalances(
     );
   }
 
-  if (confirmed || provided.length > 0) {
-    exactKeys(source, SHIFT_ACCOUNT_NAMES);
+  if (
+    (confirmed && provided.length === 0) ||
+    (!confirmed && provided.length > 0)
+  ) {
+    return fail(
+      "Некоректне підтвердження початкових залишків."
+    );
   }
 
   const opening:
     OfficialShiftSubmission["initialBalances"] = {};
 
-  for (const name of SHIFT_ACCOUNT_NAMES) {
+  for (const name of names) {
     if (
       Object.prototype.hasOwnProperty.call(
         source,
         name
       )
     ) {
-      const amount = coreNumber(
-        source[name],
-        name
-      );
+      const amount = coreNumber(source[name], name);
 
       if (amount < 0) {
-        fail(
-          `Від'ємний початковий залишок: ${name}.`
-        );
+        fail(`Від'ємний початковий залишок: ${name}.`);
       }
 
       opening[name] = amount;
@@ -320,18 +324,21 @@ export function parseOfficialShiftSubmission(
   }
 
   const confirmed =
-    row.confirmInitialBalances as boolean;
+  row.confirmInitialBalances as boolean;
 
-   return {
-    date: coreDate(row.date),
+const date = coreDate(row.date);
+
+return {
+  date,
     adminFullName: coreAdminFullName(row.adminFullName),
     revision: row.revision as string,
     metrics: parseMetrics(row.metrics),
-    accounts: parseAccounts(row.accounts),
+    accounts: parseAccounts(row.accounts, date),
     initialBalances: parseInitialBalances(
-      row.initialBalances,
-      confirmed
-    ),
+     row.initialBalances,
+     confirmed,
+     date
+),
     confirmInitialBalances: confirmed,
     comment: coreText(
       row.comment,
