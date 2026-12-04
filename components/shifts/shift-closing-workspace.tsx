@@ -146,13 +146,14 @@ function accountValue(
     ? formatValue(value, "UAH")
     : "—";
 }
-
 function ShiftClosingForm({
   branch,
   administrator,
-  role
-}: Pick<Props, "branch" | "administrator" | "role">) {
-  const fullNameLabel =
+  role,
+  cashOnly
+}: Pick<Props, "branch" | "administrator" | "role"> & {
+  cashOnly: boolean;
+}) {  const fullNameLabel =
     role === "OWNER"
       ? "ПІБ Власника"
       : "ПІБ Адміна";
@@ -175,6 +176,10 @@ const activeAccounts = ACCOUNTS.filter(
     shiftAccountsForDate(shiftDate)
       .includes(account.name)
 );
+
+const manualAccounts = cashOnly
+  ? activeAccounts.filter(account => account.key === "cash")
+  : activeAccounts;
 
 const missingOpeningAccounts = activeAccounts.filter(
   account =>
@@ -327,6 +332,51 @@ function parseOpeningBalance(
   return amount;
 }
 
+function automaticAccountEnd(name: string): number | null {
+  if (!snapshot || snapshot.date !== shiftDate) return null;
+
+  const account = snapshot.accounts.find(
+    item => item.name === name
+  );
+
+  if (!account) return null;
+
+  const opening = account.opening === null
+    ? parseOpeningBalance(openingEntries[name])
+    : account.opening;
+
+  if (
+    opening === null ||
+    ![
+      opening,
+      account.receipts,
+      account.payouts,
+      account.transferIn,
+      account.transferOut
+    ].every(Number.isFinite)
+  ) {
+    return null;
+  }
+
+  const result = Math.round((
+    opening +
+    account.receipts -
+    account.payouts +
+    account.transferIn -
+    account.transferOut
+  ) * 100) / 100;
+
+  if (
+    !Number.isFinite(result) ||
+    Math.abs(result) > 1e10 ||
+    (name === "Сейф" && result < 0)
+  ) {
+    return null;
+  }
+
+  return result;
+}
+
 function buildReportDraft():
   ShiftReportSubmissionDraft | null {
 
@@ -410,6 +460,19 @@ function buildReportDraft():
     {} as ShiftReportSubmissionDraft["accounts"];
 
   for (const account of activeAccounts) {
+  if (cashOnly && account.key !== "cash") {
+    const actualEnd = automaticAccountEnd(account.name);
+
+    if (actualEnd === null) return null;
+
+    accounts[account.name] = {
+      actualEnd,
+      comment: ""
+    };
+
+    continue;
+  }
+
   const entry = accountEntries[account.name];
 
     const raw = entry?.actualEnd.trim() ?? "";
@@ -527,7 +590,7 @@ function checkFormLocally() {
     return;
   }
 
-  const invalidAccount = activeAccounts.find(account => {
+  const invalidAccount = manualAccounts.find(account => {
     const value =
       accountEntries[account.name]?.actualEnd?.trim();
 
@@ -1110,7 +1173,7 @@ setReadStatus(
 </div>
 
 
-          {activeAccounts.map(account => (
+{manualAccounts.map(account => (
   <div className={`${styles.card} ${styles.account}`} key={account.key}>
               <div className={styles.cardTop}>
                 <h3 className={styles.accountTitle}>{account.title}</h3>
@@ -1395,10 +1458,11 @@ export function ShiftClosingWorkspace({
       >
         {tab === "form" && (
           <ShiftClosingForm
-         key={contextKey}
-         branch={branch}
-         administrator={administrator}
-         role={role}
+  key={contextKey}
+  branch={branch}
+  administrator={administrator}
+  role={role}
+  cashOnly={contextKey.split(":")[1] === "main"}
 />
         )}
       </div>
