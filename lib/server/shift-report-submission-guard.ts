@@ -5,9 +5,8 @@ import {
   SHIFT_REPORT_METRIC_KEYS
 } from "@/lib/contracts/shift-report-submission";
 
-import {
-  shiftAccountsForDate
-} from "@/lib/contracts/shift-account-schema";
+import { shiftAccountsForContext } from "@/lib/contracts/shift-account-schema";
+import { isBabSessionAuthorizationEligible } from "@/lib/server/r3-bab-session-authorization";
 
 import type {
   ShiftReportAccountKey,
@@ -220,18 +219,10 @@ export function validateShiftReportSubmission(
   const identityVerified =
   identity.authenticationMode === "PROFIN_SESSION"
     ? (
-        process.env.PROFIN_BAB_SESSION_AUTH_ENABLED === "true" &&
-        identity.sessionAuthorizationVerified === true &&
-        identity.tokenVerifiedForRequest === false &&
-        context.role === "SENIOR_ADMIN" &&
-        context.projectId === "demo-project" &&
-        context.locationId === "main" &&
-        context.activeYear === 2026 &&
-        [
-          "usr_72c5b67c-fc03-4728-b8c8-903dd2a895cb",
-          "usr_0dfa1515-5cce-45af-adf0-d89e776fe5ae"
-        ].includes(context.userId)
-      )
+      isBabSessionAuthorizationEligible(context) &&
+      identity.sessionAuthorizationVerified === true &&
+      identity.tokenVerifiedForRequest === false
+    )
     : (
         (
           identity.authenticationMode === undefined ||
@@ -267,7 +258,9 @@ if (
 
   const date = dateOnly(row.date, context.activeYear);
 
-const accountKeys = shiftAccountsForDate(date);
+const accountKeys = shiftAccountsForContext(date, context.locationId,
+    snapshot.accounts.map(account => account.name));
+  if (!accountKeys) reject(409, "SHIFT_SNAPSHOT_SCHEMA_MISMATCH", "Invalid account schema.");
 
 const missingOpeningKeys = accountKeys.filter(
   name => snapshot.accounts.some(
@@ -407,8 +400,30 @@ for (const name of accountKeys) {
       ["comment"]
     );
 
-    const actualEnd = number(item.actualEnd);
     const expectedEnd = sourceAccounts.get(name);
+    const automatic =
+  context.locationId === "alternatyva" &&
+  name !== "Каса, грн";
+
+if (automatic && item.actualEnd !== null) {
+  reject(
+    400,
+    "SHIFT_AUTOMATIC_ACCOUNT_OVERRIDE",
+    "Automatic balance cannot be edited."
+  );
+}
+
+if (!automatic && item.actualEnd === null) {
+  reject(
+    400,
+    "SHIFT_ACTUAL_BALANCE_REQUIRED",
+    "Actual balance is required."
+  );
+}
+    if (automatic && (typeof expectedEnd !== "number" || !Number.isFinite(expectedEnd))) {
+      reject(409, "SHIFT_EXPECTED_UNAVAILABLE", "Automatic balance is not verified.");
+    }
+    const actualEnd = automatic ? expectedEnd as number : number(item.actualEnd);
 
     if (!sourceAccounts.has(name)) {
       reject(
@@ -453,9 +468,8 @@ for (const name of accountKeys) {
     }
 
     const note = comment(item.comment, 500);
-
-    if (
-      typeof expectedEnd === "number" &&
+    if (automatic && note) reject(400, "SHIFT_AUTOMATIC_ACCOUNT_COMMENT", "Automatic balance cannot be edited.");
+    if (typeof expectedEnd === "number" &&
       Math.abs(actualEnd - expectedEnd) >= 0.005 &&
       !note
     ) {
@@ -466,10 +480,7 @@ for (const name of accountKeys) {
       );
     }
 
-    accounts[name as ShiftReportAccountKey] = {
-      actualEnd,
-      comment: note
-    };
+    accounts[name as ShiftReportAccountKey] = { actualEnd: automatic ? null : actualEnd, comment: note };
   }
 
   const initialBalances:

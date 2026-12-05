@@ -14,7 +14,7 @@ export const SHIFT_KPI_KEYS = [
 
 import {
   SHIFT_ALL_ACCOUNTS,
-  shiftAccountsForDate
+  shiftAccountsForContext
 } from "@/lib/contracts/shift-account-schema";
 
 export const SHIFT_ACCOUNT_NAMES =
@@ -32,7 +32,7 @@ export type ShiftMetricInput = {
 };
 
 export type ShiftAccountInput = {
-  actualEnd: number;
+  actualEnd: number | null;
   comment: string;
 };
 
@@ -196,10 +196,10 @@ function parseMetrics(
 
 function parseAccounts(
   input: unknown,
-  date: string
+  names: readonly ShiftAccountName[],
+  locationId: string
 ): OfficialShiftSubmission["accounts"] {
   const source = asObject(input);
-  const names = shiftAccountsForDate(date);
 
   exactKeys(source, names);
 
@@ -211,41 +211,42 @@ function parseAccounts(
 
     exactKeys(item, ["actualEnd", "comment"]);
 
-    const actualEnd = coreNumber(
-      item.actualEnd,
-      name
-    );
+    const automatic =
+  locationId === "alternatyva" &&
+  name !== "Каса, грн";
+
+if (automatic && item.actualEnd !== null) {
+  fail("Automatic balance cannot be edited.");
+}
+
+if (!automatic && item.actualEnd === null) {
+  fail("Actual balance is required.");
+}
+
+const actualEnd = automatic
+  ? null
+  : coreNumber(item.actualEnd, name);
 
     if (
       (name === "Каса, грн" || name === "Сейф") &&
-      actualEnd < 0
+      actualEnd !== null && actualEnd < 0
     ) {
       fail(
         `Фізичний залишок не може бути від'ємним: ${name}.`
       );
     }
 
-    accounts[name] = {
-      actualEnd,
-      comment: coreText(
-        item.comment,
-        name,
-        500
-      )
-    };
+    const note = coreText(item.comment, name, 500);
+    if (automatic && note) fail("Automatic balance cannot be edited.");
+    accounts[name] = { actualEnd, comment: note };
   }
 
   return accounts;
 }
 
-function parseInitialBalances(
-  input: unknown,
-  confirmed: boolean,
-  date: string
-): OfficialShiftSubmission["initialBalances"] {
+function parseInitialBalances(input: unknown, confirmed: boolean, names: readonly ShiftAccountName[]): OfficialShiftSubmission["initialBalances"] {
   const source = asObject(input);
   const provided = Object.keys(source);
-  const names = shiftAccountsForDate(date);
 
   if (
     provided.some(
@@ -289,9 +290,7 @@ function parseInitialBalances(
   return opening;
 }
 
-export function parseOfficialShiftSubmission(
-  input: unknown
-): OfficialShiftSubmission {
+export function parseOfficialShiftSubmission(input: unknown, locationId = "main"): OfficialShiftSubmission {
   const row = asObject(input);
 
      exactKeys(row, [
@@ -327,18 +326,16 @@ export function parseOfficialShiftSubmission(
   row.confirmInitialBalances as boolean;
 
 const date = coreDate(row.date);
+const names = shiftAccountsForContext(date, locationId, Object.keys(asObject(row.accounts)));
+if (!names) fail("Invalid account schema.");
 
 return {
   date,
     adminFullName: coreAdminFullName(row.adminFullName),
     revision: row.revision as string,
     metrics: parseMetrics(row.metrics),
-    accounts: parseAccounts(row.accounts, date),
-    initialBalances: parseInitialBalances(
-     row.initialBalances,
-     confirmed,
-     date
-),
+    accounts: parseAccounts(row.accounts, names, locationId),
+    initialBalances: parseInitialBalances(row.initialBalances, confirmed, names),
     confirmInitialBalances: confirmed,
     comment: coreText(
       row.comment,

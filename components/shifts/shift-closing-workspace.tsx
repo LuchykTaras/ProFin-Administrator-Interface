@@ -1,8 +1,6 @@
 "use client";
 
-import {
-  shiftAccountsForDate
-} from "@/lib/contracts/shift-account-schema";
+import { shiftAccountsForDate, shiftAccountsForContext, SHIFT_LEGACY_ACCOUNTS } from "@/lib/contracts/shift-account-schema";
 
 import { useEffect, useRef, useState } from "react";
 
@@ -59,6 +57,9 @@ type FinancialAccount = {
 
 type FinancialSnapshot = {
   date: string;
+  ownerReviewRequiredForDate?: boolean;
+  ownerReviewDates?: string[];
+  note?: string;
   revision: string;
   initialBalancesRequired: boolean;
   metrics: Array<{
@@ -146,14 +147,9 @@ function accountValue(
     ? formatValue(value, "UAH")
     : "—";
 }
-function ShiftClosingForm({
-  branch,
-  administrator,
-  role,
-  cashOnly
-}: Pick<Props, "branch" | "administrator" | "role"> & {
-  cashOnly: boolean;
-}) {  const fullNameLabel =
+function ShiftClosingForm({ branch, administrator, role, locationId }: Pick<Props, "branch" | "administrator" | "role"> & {locationId: string}) {
+  const cashOnly = ["main", "alternatyva"].includes(locationId);
+  const fullNameLabel =
     role === "OWNER"
       ? "ПІБ Власника"
       : "ПІБ Адміна";
@@ -171,11 +167,10 @@ const [checking, setChecking] = useState(false);
 const [snapshot, setSnapshot] =
   useState<FinancialSnapshot | null>(null);
 
-const activeAccounts = ACCOUNTS.filter(
-  account =>
-    shiftAccountsForDate(shiftDate)
-      .includes(account.name)
-);
+const activeAccountNames: readonly string[] = snapshot
+  ? shiftAccountsForContext(shiftDate, locationId, snapshot.accounts.map(account => account.name)) ?? []
+  : locationId === "main" ? shiftAccountsForDate(shiftDate) : SHIFT_LEGACY_ACCOUNTS;
+const activeAccounts = ACCOUNTS.filter(account => activeAccountNames.includes(account.name));
 
 const manualAccounts = cashOnly
   ? activeAccounts.filter(account => account.key === "cash")
@@ -386,6 +381,7 @@ function buildReportDraft():
   if (
     !snapshot ||
     snapshot.date !== shiftDate ||
+    (snapshot.ownerReviewRequiredForDate === true && !ownerVerified) ||
     checking ||
     completedKpis !== KPI.length ||
     normalizedAdminFullName.length < 2 ||
@@ -461,17 +457,11 @@ function buildReportDraft():
 
   for (const account of activeAccounts) {
   if (cashOnly && account.key !== "cash") {
-    const actualEnd = automaticAccountEnd(account.name);
-
-    if (actualEnd === null) return null;
-
-    accounts[account.name] = {
-      actualEnd,
-      comment: ""
-    };
-
-    continue;
-  }
+      const actualEnd = locationId === "main" ? automaticAccountEnd(account.name) : null;
+      if (locationId === "main" && actualEnd === null) return null;
+      accounts[account.name] = { actualEnd, comment: "" };
+      continue;
+    }
 
   const entry = accountEntries[account.name];
 
@@ -718,13 +708,8 @@ try {
       !Array.isArray(data.metrics) ||
       !Array.isArray(data.accounts) ||
       data.metrics.length !== KPI.length ||
-      data.accounts.length !== activeAccounts.length ||
-!KPI.every(item =>
-  data.metrics.some(metric => metric.key === item.key)
-) ||
-!activeAccounts.every(item =>
-  data.accounts.some(account => account.name === item.name)
-)
+      !shiftAccountsForContext(shiftDate, locationId, data.accounts.map(account => account.name)) ||
+      !KPI.every(item => data.metrics.some(metric => metric.key === item.key))
     ) {
       throw new Error(
         "Фінансовий SNAPSHOT не пройшов перевірку."
@@ -734,7 +719,7 @@ try {
     
 let isVerifiedOwner = false;
 
-if (data.initialBalancesRequired) {
+if (data.initialBalancesRequired || data.ownerReviewRequiredForDate) {
   try {
     const acl = await apiRequest<ShiftAclData>(
       `/api/shifts/reports/secure-read?date=${encodeURIComponent(shiftDate)}&mode=acl`,
@@ -762,7 +747,7 @@ setOwnerVerified(isVerifiedOwner);
 setSnapshot(data);
 
 setReadStatus(
-  `Отримано 7 KPI та ${data.accounts.length} рахунки. Режим: тільки читання.`
+  `Отримано 7 KPI та ${data.accounts.length} рахунки. Режим: тільки читання. ${data.note ?? ""}`
 );
 
   } catch (error) {
@@ -1462,7 +1447,7 @@ export function ShiftClosingWorkspace({
   branch={branch}
   administrator={administrator}
   role={role}
-  cashOnly={contextKey.split(":")[1] === "main"}
+  locationId={contextKey.split(":")[1]}
 />
         )}
       </div>

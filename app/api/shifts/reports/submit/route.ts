@@ -1,8 +1,4 @@
 import {
-  shiftAccountsForDate
-} from "@/lib/contracts/shift-account-schema";
-
-import {
   parseOfficialShiftSubmission,
   ShiftContractError
 } from "@/lib/contracts/shift-official-submit";
@@ -208,7 +204,7 @@ export async function POST(request: Request) {
     }
 
     const report =
-      parseOfficialShiftSubmission(unknownBody);
+      parseOfficialShiftSubmission(unknownBody, context.locationId);
 
       if (
   report.confirmInitialBalances &&
@@ -320,7 +316,7 @@ if (!authorized) {
       ) ||
       result.archiveRows?.reports !== 1 ||
       result.archiveRows?.details !==
-  shiftAccountsForDate(report.date).length ||
+  Object.keys(report.accounts).length ||
       result.archiveRows?.kpi !== 7 ||
       !(
         result.writesPerformed === true ||

@@ -37,9 +37,7 @@ import {
   SHIFT_REPORT_METRIC_KEYS
 } from "@/lib/contracts/shift-report-submission";
 
-import {
-  shiftAccountsForDate
-} from "@/lib/contracts/shift-account-schema";
+import { shiftAccountsForContext } from "@/lib/contracts/shift-account-schema";
 
 import {
   validateShiftReportSubmission
@@ -155,7 +153,8 @@ function validateTrustedSnapshot(
   input: unknown,
   date: string,
   body: Record<string, unknown>,
-  trustedOwner: boolean
+  trustedOwner: boolean,
+  locationId: string
 ): GuardSnapshot {
   if (!isRecord(input)) {
     return fail(
@@ -229,11 +228,15 @@ function validateTrustedSnapshot(
   }
 
 
-  const firstOfficial =
-  input.initialBalancesRequired === true;
+  if (input.ownerReviewRequiredForDate === true && !trustedOwner) {
+    fail(403, "SHIFT_HISTORICAL_OWNER_REVIEW_REQUIRED", "Цю історичну зміну має закрити власник.");
+  }
+  const firstOfficial = input.initialBalancesRequired === true;
 
-const accountKeys = shiftAccountsForDate(date);
 const snapshotAccounts = input.accounts;
+const accountKeys = shiftAccountsForContext(date, locationId,
+  snapshotAccounts.map((entry: unknown) => isRecord(entry) ? entry.name : undefined));
+if (!accountKeys) fail(502, "SHIFT_SNAPSHOT_SCHEMA_MISMATCH", "Invalid account schema.");
 
 const missingOpeningKeys = accountKeys.filter(
   name => snapshotAccounts.some(
@@ -662,10 +665,10 @@ export async function POST(request: Request) {
       SHIFT_REPORT_METRIC_KEYS
     );
 
-    exactKeys(
-  body.accounts,
-  shiftAccountsForDate(date)
-   );
+    const candidateAccounts = isRecord(body.accounts)
+      ? shiftAccountsForContext(date, context.locationId, Object.keys(body.accounts)) : null;
+    if (!candidateAccounts) fail(400, "SHIFT_ACCOUNT_SCHEMA_MISMATCH", "Invalid account schema.");
+    exactKeys(body.accounts, candidateAccounts);
 
     if (
       process.env.PROFIN_R3_BAB_ACL_BRIDGE_ENABLED !==
@@ -759,13 +762,8 @@ typeof result.isOwner !== "boolean" ||
     }
 
     const snapshot =
-      validateTrustedSnapshot(
-        result.snapshot,
-        date,
-        body,
-        context.role === "OWNER" &&
-          result.isOwner === true
-      );
+      validateTrustedSnapshot(result.snapshot, date, body,
+        context.role === "OWNER" && result.isOwner === true, context.locationId);
 
         const validation =
       validateShiftReportSubmission(

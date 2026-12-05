@@ -47,35 +47,25 @@ async function assertR3BabReportRoute(
   date: string
 ): Promise<void> {
   assertPermission(context, "shift:read");
-
-  if (
-    context.projectId !== "demo-project" ||
-    context.locationId !== "main" ||
-    context.activeYear !== 2026 ||
-    !["OWNER", "SENIOR_ADMIN"].includes(context.role)
-  ) {
-    throw new AppError({
-      status: 403,
-      code: "R3_BAB_ROLE_OR_BRANCH_DENIED",
-      userMessage: "Financial report access denied."
-    });
+  const expectedBookId = context.locationId === "main"
+    ? BAB_SPREADSHEET_ID
+    : context.locationId === "alternatyva" &&
+      process.env.PROFIN_ALT_SHIFT_REPORTS_ENABLED === "true"
+      ? "1Xq-byiSUVSOhNB30rDGrt9WecxI9unZEMXwxvwuhPM8"
+      : null;
+  if (!expectedBookId || context.projectId !== "demo-project" ||
+      context.activeYear !== 2026 ||
+      !["OWNER", "SENIOR_ADMIN"].includes(context.role)) {
+    throw new AppError({status:403, code:"R3_BAB_ROLE_OR_BRANCH_DENIED",
+      userMessage:"Financial report access denied."});
   }
-
   const route = await resolveAppsScriptAnnualRoute(context, date);
-
-  if (
-    route.projectId !== "demo-project" ||
-    route.locationId !== "main" ||
-    route.year !== 2026 ||
-    route.routeMode !== "PRODUCTION" ||
-    route.status !== "ACTIVE" ||
-    route.spreadsheetId !== BAB_SPREADSHEET_ID
-  ) {
-    throw new AppError({
-      status: 403,
-            code: "R3_BAB_PRODUCTION_ROUTE_DENIED",
-      userMessage: "Financial report route denied."
-    });
+  if (route.projectId !== context.projectId ||
+      route.locationId !== context.locationId || route.year !== context.activeYear ||
+      route.routeMode !== "PRODUCTION" || route.status !== "ACTIVE" ||
+      route.spreadsheetId !== expectedBookId) {
+    throw new AppError({status:403, code:"R3_BAB_PRODUCTION_ROUTE_DENIED",
+      userMessage:"Financial report route denied."});
   }
 }
 

@@ -26,9 +26,7 @@ import {
   SHIFT_KPI_KEYS
 } from "@/lib/contracts/shift-official-submit";
 
-import {
-  shiftAccountsForDate
-} from "@/lib/contracts/shift-account-schema";
+import { shiftAccountsForContext } from "@/lib/contracts/shift-account-schema";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -107,7 +105,7 @@ function invalidSnapshot(): AppError {
   });
 }
 
-function validateSnapshot(value: unknown, date: string) {
+function validateSnapshot(value: unknown, date: string, locationId: string) {
   if (
     !value ||
     typeof value !== "object" ||
@@ -117,7 +115,10 @@ function validateSnapshot(value: unknown, date: string) {
   }
 
   const s = value as Record<string, unknown>;
-const accountKeys = shiftAccountsForDate(date);
+const accountKeys = Array.isArray(s.accounts) ? shiftAccountsForContext(date, locationId,
+    s.accounts.map(entry => entry && typeof entry === "object" ?
+      (entry as Record<string, unknown>).name : undefined)) : null;
+  if (!accountKeys) throw invalidSnapshot();
 
   if (
   s.date !== date ||
@@ -215,8 +216,11 @@ const accountKeys = shiftAccountsForDate(date);
     version: s.version,
     date,
     revision: s.revision,
-    initialBalancesRequired:
-      s.initialBalancesRequired === true,
+    initialBalancesRequired: s.initialBalancesRequired === true,
+    ownerReviewRequiredForDate: s.ownerReviewRequiredForDate === true,
+    ownerReviewDates: Array.isArray(s.ownerReviewDates)
+      ? s.ownerReviewDates.filter((day): day is string => typeof day === "string" && /^2026-\d{2}-\d{2}$/.test(day)) : [],
+    note: typeof s.note === "string" ? s.note : "",
     previousOfficialDate:
       s.previousOfficialDate ?? null,
     pendingCount:
@@ -347,10 +351,7 @@ canSubmit: false
   identityLinkVerified: !sessionAuthorized,
   sessionAuthorizationVerified: sessionAuthorized,
   appsScriptAclVerified: true,
-  snapshot: validateSnapshot(
-    result.snapshot,
-    date
-  ),
+  snapshot: validateSnapshot(result.snapshot, date, context.locationId),
   canSubmit: false
 },
         "Financial snapshot read only.",

@@ -31,7 +31,7 @@ export type ShiftReportMetricInput = {
 };
 
 export type ShiftReportAccountInput = {
-  actualEnd: number;
+  actualEnd: number | null;
   comment?: string | null;
 };
 

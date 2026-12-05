@@ -26,3 +26,14 @@ export function shiftAccountsForDate(
     ? SHIFT_ALL_ACCOUNTS
     : SHIFT_LEGACY_ACCOUNTS;
 }
+
+// ALT account cutover is authoritative in Apps Script, not the browser.
+export function shiftAccountsForContext(
+  date: string, locationId: string, names: readonly unknown[]
+): readonly ShiftAccountKey[] | null {
+  const candidates: readonly (readonly ShiftAccountKey[])[] =
+    locationId === "main" ? [shiftAccountsForDate(date)] :
+    locationId === "alternatyva" ? [SHIFT_LEGACY_ACCOUNTS, SHIFT_ALL_ACCOUNTS] : [];
+  return candidates.find(keys => names.length === keys.length &&
+    keys.every(key => names.includes(key))) ?? null;
+}

@@ -12,18 +12,19 @@ const AUTHORIZED_ADMINS: Readonly<Record<string, string>> =
       "pediatr.karpenko2@gmail.com"
   });
 
-export async function resolveBabSessionAuthorization(
-  context: SessionContext
-) {
-  if (
-    process.env.PROFIN_BAB_SESSION_AUTH_ENABLED !== "true" ||
-    context.projectId !== "demo-project" ||
-    context.locationId !== "main" ||
-    context.activeYear !== 2026 ||
-    context.role !== "SENIOR_ADMIN"
-  ) {
-    return null;
-  }
+export function isBabSessionAuthorizationEligible(context: SessionContext): boolean {
+  const enabled = context.locationId === "main"
+    ? process.env.PROFIN_BAB_SESSION_AUTH_ENABLED === "true"
+    : context.locationId === "alternatyva" &&
+      process.env.PROFIN_ALT_SHIFT_REPORTS_ENABLED === "true" &&
+      process.env.PROFIN_ALT_SESSION_AUTH_ENABLED === "true";
+  return enabled && context.projectId === "demo-project" &&
+    context.activeYear === 2026 && context.role === "SENIOR_ADMIN" &&
+    Object.prototype.hasOwnProperty.call(AUTHORIZED_ADMINS, context.userId);
+}
+
+export async function resolveBabSessionAuthorization(context: SessionContext) {
+  if (!isBabSessionAuthorizationEligible(context)) return null;
 
   const expectedEmail = AUTHORIZED_ADMINS[context.userId];
 
@@ -41,6 +42,10 @@ export async function resolveBabSessionAuthorization(
       AND revoked_at IS NULL
       AND password_reset_required = FALSE
       AND password_hash IS NOT NULL
+      AND EXISTS (SELECT 1 FROM public.user_locations ul
+        WHERE ul.user_id = ${context.userId}
+          AND ul.project_id = ${context.projectId}
+          AND ul.location_id = ${context.locationId})
   `;
 
   if (
