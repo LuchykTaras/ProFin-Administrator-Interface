@@ -34,6 +34,8 @@ export type ShiftMonthSummary = {
 
 export type ShiftReportsData = {
   ownerReviewDates?: string[];
+  ownerReviewScanIncomplete?: boolean;
+  readOnly?: true;
   version: string;
   year: number;
   month: number;

@@ -400,10 +400,11 @@ const [focusedDate, setFocusedDate] =
     setFocusedDate(null);
   };
 
-  const ownerReviewDates = new Set(
-  contextKey.split(":")[1] === "alternatyva"
-    ? data?.ownerReviewDates ?? []
-    : []
+  const isAlt =
+  contextKey.split(":")[1] === "alternatyva";
+
+const ownerReviewDates = new Set(
+  isAlt ? data?.ownerReviewDates ?? [] : []
 );
 
 const reportsByDay = new Map<string, ShiftReport[]>();
@@ -520,8 +521,15 @@ const reportsByDay = new Map<string, ShiftReport[]>();
       )}
 
       {!loading && !error && data && (
-        <>
-          {view === "month" ? (
+  <>
+    {isAlt && data.ownerReviewScanIncomplete && (
+      <p className={styles.warning}>
+        Не всі історичні залишки вдалося перевірити.
+        Потрібна додаткова звірка власником.
+      </p>
+    )}
+
+    {view === "month" ? (
             <>
               <div className={styles.heading}>
                 <button
@@ -569,12 +577,20 @@ const reportsByDay = new Map<string, ShiftReport[]>();
 
 const hasOwnerReview = ownerReviewDates.has(date);
 
-                    const hasReview =
-                    hasOwnerReview ||
-                    items.some(item =>
-                    isLatestVersion(item, items) &&
-                    statusTone(item.status) === styles.review
-                    );
+                    const latestItems = items.filter(item =>
+  isLatestVersion(item, items)
+);
+
+const statusItems =
+  isAlt && latestItems.length
+    ? latestItems
+    : items;
+
+const hasReview =
+  hasOwnerReview ||
+  statusItems.some(item =>
+    statusTone(item.status) === styles.review
+  );
 
                     return (
                       <button

@@ -1,5 +1,6 @@
 import {
-  requireR3BabVerifiedIdentity
+  requireR3BabVerifiedIdentity,
+  requireR3BabReportIdentity
 } from "@/lib/server/r3-bab-identity";
 
 
@@ -155,10 +156,16 @@ const url = new URL(request.url);
   });
 }
 
-const identity = await requireR3BabVerifiedIdentity(
-  context,
-  `${year}-01-01`
-);
+const identity =
+  context.locationId === "alternatyva"
+    ? await requireR3BabReportIdentity(
+        context,
+        `${year}-01-01`
+      )
+    : await requireR3BabVerifiedIdentity(
+        context,
+        `${year}-01-01`
+      );
 
     const adapter = await callAppsScriptAdapter<
       {
@@ -198,6 +205,37 @@ const identity = await requireR3BabVerifiedIdentity(
           "Ядро повернуло некоректну історію звітів."
       });
     }
+
+    if (context.locationId === "alternatyva") {
+  const validDay = (day: unknown): day is string => {
+    if (
+      typeof day !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+      !day.startsWith(`${year}-`)
+    ) {
+      return false;
+    }
+
+    const parsed = new Date(`${day}T00:00:00Z`);
+
+    return Number.isFinite(parsed.getTime()) &&
+      parsed.toISOString().slice(0, 10) === day;
+  };
+
+  if (
+    result.readOnly !== true ||
+    !Array.isArray(result.ownerReviewDates) ||
+    !result.ownerReviewDates.every(validDay) ||
+    typeof result.ownerReviewScanIncomplete !== "boolean"
+  ) {
+    throw new AppError({
+      status: 502,
+      code: "ALT_SHIFT_HISTORY_RESPONSE_INVALID",
+      userMessage:
+        "Не вдалося перевірити історичні попередження."
+    });
+  }
+}
 
     if (
       shiftId &&
