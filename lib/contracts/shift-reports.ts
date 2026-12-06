@@ -33,6 +33,7 @@ export type ShiftMonthSummary = {
 };
 
 export type ShiftReportsData = {
+  ownerReviewDates?: string[];
   version: string;
   year: number;
   month: number;

@@ -400,7 +400,13 @@ const [focusedDate, setFocusedDate] =
     setFocusedDate(null);
   };
 
-  const reportsByDay = new Map<string, ShiftReport[]>();
+  const ownerReviewDates = new Set(
+  contextKey.split(":")[1] === "alternatyva"
+    ? data?.ownerReviewDates ?? []
+    : []
+);
+
+const reportsByDay = new Map<string, ShiftReport[]>();
 
   for (const report of data?.reports ?? []) {
     const items = reportsByDay.get(report.shiftDate) ?? [];
@@ -560,8 +566,14 @@ const [focusedDate, setFocusedDate] =
                       `-${String(day).padStart(2, "0")}`;
 
                     const items = reportsByDay.get(date) ?? [];
-                    const hasReview = items.some(item =>
-                      statusTone(item.status) === styles.review
+
+const hasOwnerReview = ownerReviewDates.has(date);
+
+                    const hasReview =
+                    hasOwnerReview ||
+                    items.some(item =>
+                    isLatestVersion(item, items) &&
+                    statusTone(item.status) === styles.review
                     );
 
                     return (
@@ -569,12 +581,13 @@ const [focusedDate, setFocusedDate] =
                         type="button"
                         key={date}
                         className={`${styles.day} ${
-                          items.length === 0
-                            ? styles.empty
-                            : hasReview
-                              ? styles.review
-                              : styles.matched
-                        }`}
+
+                      hasReview
+                      ? styles.review
+                      : items.length === 0
+                      ? styles.empty
+                      : styles.matched
+                      }`}
                         onClick={() => {
   setFocusedDate(date);
 
@@ -585,14 +598,19 @@ const [focusedDate, setFocusedDate] =
   );
 }}
 aria-pressed={focusedDate === date}
-disabled={items.length === 0}
-                        title={
-                          items.length
-                            ? `${items.length} звіт(ів)`
-                            : "Звіт відсутній"
-                        }
+disabled={items.length === 0 && !hasOwnerReview}
+                       title={
+  hasOwnerReview
+    ? "Потребує перевірки та підтвердження власником"
+    : items.length
+      ? `${items.length} звіт(ів)`
+      : "Звіт відсутній"
+}
                       >
                         <span>{day}</span>
+                        {hasOwnerReview && (
+                      <small>⚠ Перевірити</small>
+                      )}
                         {items.length > 0 && (
                           <small>{items.length} зв.</small>
                         )}
@@ -623,6 +641,16 @@ disabled={items.length === 0}
     </button>
   )}
 </div>
+
+{focusedDate && ownerReviewDates.has(focusedDate) && (
+  <p className={styles.warning}>
+    Ця зміна потребує перевірки власником.
+    Необхідно підтвердити або скоригувати залишки
+    у формі закриття зміни за відповідну дату.
+    Подання наступних звітів не блокується
+    через це попередження.
+  </p>
+)}
 
 <div className={styles.reportList}>
   {visibleReports.length === 0 ? (
