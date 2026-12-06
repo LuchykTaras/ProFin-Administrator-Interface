@@ -747,7 +747,7 @@ setOwnerVerified(isVerifiedOwner);
 setSnapshot(data);
 
 setReadStatus(
-  `Отримано 7 KPI та ${data.accounts.length} рахунки. Режим: тільки читання. ${data.note ?? ""}`
+  `Отримано 7 KPI та ${data.accounts.length} рахунки. ${data.note ?? ""}`.trim()
 );
 
   } catch (error) {
