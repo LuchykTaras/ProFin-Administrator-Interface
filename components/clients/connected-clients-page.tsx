@@ -20,14 +20,24 @@ type Props = {
   onDirectoryReadStatus?: (ready: boolean) => void;
 };
 
+
+
 export function ConnectedClientsPage({
   active,
   contextKey,
   refreshKey,
   canCreateClient,
   onClientCreated,
-  onDirectoryReadStatus
+    onDirectoryReadStatus
 }: Props) {
+  const locationId = contextKey.split(":")[1];
+
+  const createLocation =
+    locationId === "main" ||
+    locationId === "alternatyva"
+      ? locationId
+      : null;
+
   const [query, setQuery] = useState("");
   const [offset, setOffset] = useState(0);
   const [clients, setClients] = useState<ClientDirectoryItem[]>([]);
@@ -84,11 +94,17 @@ export function ConnectedClientsPage({
           const data = await getClientDirectoryPage({
             query, offset, limit: PAGE_SIZE, signal: controller.signal
           });
-                    if (controller.signal.aborted) return;
+        if (controller.signal.aborted) return;
 
-          setClients(data.items);
-          setTotal(data.total);
-          setLoaded(true);
+if (data.locationId !== locationId) {
+  throw new Error(
+    "Відповідь клієнтської бази іншої філії."
+  );
+}
+
+setClients(data.items);
+setTotal(data.total);
+setLoaded(true);
 
           /*
            * PATCH A8.5.1
@@ -117,7 +133,15 @@ export function ConnectedClientsPage({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [active, contextKey, refreshKey, localRefreshKey, query, offset]);
+  }, [
+  active,
+  contextKey,
+  locationId,
+  refreshKey,
+  localRefreshKey,
+  query,
+  offset
+]);
 
   function changeQuery(next: string) {
     if (standaloneOpen) return;
@@ -143,27 +167,37 @@ export function ConnectedClientsPage({
         totalCount={total}
         serverSearchQuery={query}
         onSearchQueryChange={changeQuery}
-        canCreateClient={canCreateClient && loaded && !loading && !error}
-        searchDisabled={standaloneOpen}
+        canCreateClient={
+        createLocation !== null &&
+        canCreateClient &&
+        loaded &&
+        !loading &&
+        !error
+        }
+searchDisabled={standaloneOpen}
         onCreateClient={() => setStandaloneOpen(true)}
       />
       {createdMessage && <p role="status" style={{color:"#087d61",padding:12}}>
         {createdMessage}
       </p>}
-      <NewClientStandaloneA83
-        open={active && standaloneOpen}
-        onClose={() => setStandaloneOpen(false)}
-        onSuccess={result => {
-          setStandaloneOpen(false);
-          // Search the newly created ID instead of re-fetching all 3854 clients.
-          setQuery(result.clientId);
-          setOffset(0);
-          setLoaded(false);
-          setLocalRefreshKey(value => value + 1);
-          setCreatedMessage(`\u041a\u043b\u0456\u0454\u043d\u0442\u0430 \u0441\u0442\u0432\u043e\u0440\u0435\u043d\u043e: ${result.clientId}`);
-          onClientCreated?.();
-        }}
-      />
+      {createLocation !== null && (
+  <NewClientStandaloneA83
+    locationId={createLocation}
+    open={active && standaloneOpen}
+    onClose={() => setStandaloneOpen(false)}
+    onSuccess={result => {
+      setStandaloneOpen(false);
+      setQuery(result.clientId);
+      setOffset(0);
+      setLoaded(false);
+      setLocalRefreshKey(value => value + 1);
+      setCreatedMessage(
+        `Клієнта створено: ${result.clientId}`
+      );
+      onClientCreated?.();
+    }}
+  />
+)}
       {active && !loading && !error && total > PAGE_SIZE && (
         <nav aria-label="Client directory pages"
           style={{display:"flex",justifyContent:"center",alignItems:"center",

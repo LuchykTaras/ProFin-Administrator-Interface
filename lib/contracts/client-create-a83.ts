@@ -18,7 +18,7 @@ export type ClientCreateA83Request = {
 export type ClientCreateA83DryRun = {
   version: typeof CLIENT_CREATE_A83_VERSION;
   mode: "DRY_RUN";
-  locationId: "main";
+  locationId: "main" | "alternatyva";
   sourceSheet: "\u041a\u043b\u0456\u0454\u043d\u0442\u0441\u044c\u043a\u0430 \u0431\u0430\u0437\u0430";
   duplicateFound: boolean;
   destinationFree: boolean;

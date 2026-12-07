@@ -8,6 +8,7 @@ import { UkrainianDatePicker } from "@/components/ukrainian-date-picker";
 
 type Props = {
   open: boolean;
+  locationId: "main" | "alternatyva";
   onClose: () => void;
   onSuccess: (result: ClientCreateA83Committed) => void;
 };
@@ -16,7 +17,13 @@ const EMPTY: CreateClientA83Input = {
   name: "", birthDate: "", trustedPerson: "", trustedPhone: ""
 };
 
-export function NewClientStandaloneA83({open, onClose, onSuccess}: Props) {
+export function NewClientStandaloneA83({
+  open, onClose, onSuccess, locationId
+}: Props) {
+  const branchName =
+    locationId === "alternatyva"
+      ? "Альтернатива"
+      : "Бабурка";
   const [form, setForm] = useState<CreateClientA83Input>(EMPTY);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<ClientCreateA83DryRun | null>(null);
@@ -52,7 +59,19 @@ export function NewClientStandaloneA83({open, onClose, onSuccess}: Props) {
     setBusy(true);
     setError("");
     try {
-      const result = await submitClientA83({mode, client: form}, key);
+      const result = await submitClientA83(
+  {mode, client: form},
+  key,
+  locationId
+);
+
+if (result.locationId !== locationId) {
+  throw new ApiClientError({
+    status: 502,
+    code: "CLIENT_BRANCH_MISMATCH",
+    userMessage: "Відповідь іншої філії відхилено."
+  });
+}
       if (result.mode === "DRY_RUN") {
         setPreview(result);
         return;
@@ -64,8 +83,17 @@ export function NewClientStandaloneA83({open, onClose, onSuccess}: Props) {
       onSuccess(result);
       onClose();
     } catch (reason) {
-      const uncertain = mode === "COMMIT" && reason instanceof ApiClientError &&
-        (reason.status === 0 || reason.status >= 500);
+      const uncertain = mode === "COMMIT" && (
+  unknownOutcome ||
+  (
+    reason instanceof ApiClientError &&
+    (
+      reason.status === 0 ||
+      reason.status >= 500 ||
+      reason.code === "ALT_CLIENT_RECONCILIATION_REQUIRED"
+    )
+  )
+);
       setUnknownOutcome(uncertain);
       setError(getApiErrorMessage(reason,
         "Виконання не підтверджено. Повторіть із тим самим ключем."));
@@ -83,13 +111,22 @@ export function NewClientStandaloneA83({open, onClose, onSuccess}: Props) {
   return (
     <div role="presentation" style={{position:"fixed",inset:0,background:"#061b16b8",
       zIndex:1000,display:"grid",placeItems:"center",padding:16}}>
-      <section role="dialog" aria-modal="true" aria-label="Додати клієнта у Бабурку"
-        style={{width:"min(540px, 100%)",background:"white",color:"#18302a",
-          borderRadius:14,padding:24,boxShadow:"0 22px 50px #0003"}}>
-        <h2 style={{fontSize:22,marginTop:0}}>Новий клієнт — Бабурка</h2>
-        <p style={{fontSize:13,color:"#596f68"}}>
-          Підключення до справжньої таблиці Бабурки. Спочатку перевірка без запису, потім окреме збереження без фінансової операції.
-        </p>
+      <section
+  role="dialog"
+  aria-modal="true"
+  aria-label={`Додати клієнта — ${branchName}`}
+  style={{width:"min(540px, 100%)",background:"white",color:"#18302a",
+    borderRadius:14,padding:24,boxShadow:"0 22px 50px #0003"}}>
+
+  <h2 style={{fontSize:22,marginTop:0}}>
+    Новий клієнт — {branchName}
+  </h2>
+
+  <p style={{fontSize:13,color:"#596f68"}}>
+    Підключення до клієнтської бази філії {branchName}.
+    Спочатку перевірка без запису, потім окреме
+    збереження без фінансової операції.
+  </p>
         <form onSubmit={e=>{e.preventDefault();void submit("DRY_RUN");}}>
           <label style={{display:"block",marginTop:12}}>ПІБ дитини *
             <input required value={form.name} style={inputStyle}

@@ -67,9 +67,13 @@ type AppsScriptCreateData = {
   result?: unknown;
   status: "OK";
 };
-function parseAdapterResult(raw: unknown, mode: "DRY_RUN" | "COMMIT") {
+function parseAdapterResult(
+  raw: unknown,
+  mode: "DRY_RUN" | "COMMIT",
+  locationId: string
+) {
   if (!isRecord(raw) || raw.version !== CLIENT_CREATE_A83_VERSION ||
-      raw.mode !== mode || raw.locationId !== "main" ||
+      raw.mode !== mode || raw.locationId !== locationId ||
       raw.sourceSheet !== "\u041a\u043b\u0456\u0454\u043d\u0442\u0441\u044c\u043a\u0430 \u0431\u0430\u0437\u0430") {
     fail(502, "A83_RESULT_INVALID", "Invalid Apps Script client response.");
   }
@@ -107,11 +111,36 @@ export async function POST(request: Request) {
 
     const context = await requireSessionContext();
     assertPermission(context, "client:create");
-    if (context.locationId !== "main" || context.activeYear !== 2026) {
-      fail(403, "A83_BRANCH_FORBIDDEN", "Client creation is enabled only for Baburka 2026.");
-    }
-    const route = await resolveAppsScriptAnnualRoute(context);
-    const pinnedId = process.env.PROFIN_A83_BAB_PRODUCTION_SPREADSHEET_ID?.trim();
+    const isAlt =
+  context.locationId === "alternatyva";
+
+if (
+  !["main", "alternatyva"].includes(context.locationId) ||
+  context.activeYear !== 2026 ||
+  (isAlt && context.projectId !== "demo-project")
+) {
+  fail(403, "A83_BRANCH_FORBIDDEN",
+    "Недозволена філія.");
+}
+
+const expectedLocation =
+  request.headers.get("x-profin-expected-location");
+
+if (
+  (isAlt || expectedLocation !== null) &&
+  expectedLocation !== context.locationId
+) {
+  fail(409, "A83_BRANCH_CHANGED",
+    "Філію змінено. Відкрийте форму повторно.");
+}
+
+const route =
+  await resolveAppsScriptAnnualRoute(context);
+
+const pinnedId = isAlt
+  ? "1Xq-byiSUVSOhNB30rDGrt9WecxI9unZEMXwxvwuhPM8"
+  : process.env
+      .PROFIN_A83_BAB_PRODUCTION_SPREADSHEET_ID?.trim();
     if (!pinnedId || route.spreadsheetId !== pinnedId ||
         route.routeMode !== "PRODUCTION" || route.status !== "ACTIVE" ||
         route.projectId !== context.projectId || route.locationId !== context.locationId ||
@@ -133,8 +162,11 @@ export async function POST(request: Request) {
       fail(400, "A83_INVALID_JSON", "Invalid JSON request.");
     }
     const input = normalize(body);
-    if (input.mode === "COMMIT" &&
-        process.env.PROFIN_A83_PRODUCTION_WRITE_ENABLED !== "true") {
+    const writeEnabled = isAlt
+  ? process.env.PROFIN_ALT_A83_PRODUCTION_WRITE_ENABLED === "true"
+  : process.env.PROFIN_A83_PRODUCTION_WRITE_ENABLED === "true";
+
+if (input.mode === "COMMIT" && !writeEnabled) {
       fail(403, "A83_PROD_WRITE_DISABLED", "Production client creation is disabled.");
     }
     const adapter = await callAppsScriptAdapter<ClientCreateA83Request, AppsScriptCreateData>({
@@ -143,11 +175,24 @@ export async function POST(request: Request) {
       // Deliberately NO request.signal for a write.
       // Client disconnect must not be interpreted as rolled-back commit.
     });
-    const result = parseAdapterResult(adapter.data?.result, input.mode);
+    const result = parseAdapterResult(
+  adapter.data?.result,
+  input.mode,
+  context.locationId
+);
     if (result.mode === "DRY_RUN") {
-      return apiOk(requestId, result, "Production read-only preview completed.",
-        "CLIENT_DRY_RUN_A83");
-    }
+  if (isAlt && !writeEnabled) {
+    result.writeEnabled = false;
+    result.readyForCommit = false;
+  }
+
+  return apiOk(
+    requestId,
+    result,
+    "Production read-only preview completed.",
+    "CLIENT_DRY_RUN_A83"
+  );
+}
 
     // Stable audit event allows safe retry after Apps Script completed but DB failed.
     const eventId = "evt_a83_" + sha256([
@@ -180,8 +225,14 @@ export async function POST(request: Request) {
         retryable: true
       });
     }
-    return apiOk(requestId, result, "Client created in Baburka production directory.",
-      "CLIENT_CREATED_A83");
+    return apiOk(
+  requestId,
+  result,
+  isAlt
+    ? "Клієнта створено в Альтернативі."
+    : "Клієнта створено в Бабурці.",
+  "CLIENT_CREATED_A83"
+);
   } catch (error) {
     return apiFromError(requestId, error);
   }

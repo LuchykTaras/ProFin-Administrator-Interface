@@ -6,11 +6,15 @@ import type {
 
 export async function submitClientA83(
   body: ClientCreateA83Request,
-  idempotencyKey: string
+idempotencyKey: string,
+locationId: "main" | "alternatyva"
 ): Promise<ClientCreateA83Result> {
   const response = await apiRequest<ClientCreateA83Result>("/api/clients", {
     method: "POST",
-    headers: { "idempotency-key": idempotencyKey },
+    headers: {
+  "idempotency-key": idempotencyKey,
+  "x-profin-expected-location": locationId
+},
     body: JSON.stringify(body)
   });
   if (!response.data) {
