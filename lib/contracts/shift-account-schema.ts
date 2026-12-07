@@ -1,5 +1,7 @@
 export const SHIFT_PRIVAT_CUTOVER = "2026-12-03";
 
+export const SHIFT_CASH_ACCOUNTS = ["Каса, грн"] as const;
+
 export const SHIFT_LEGACY_ACCOUNTS = [
   "Каса, грн",
   "Рахунок А-Банк, грн",
@@ -33,7 +35,7 @@ export function shiftAccountsForContext(
 ): readonly ShiftAccountKey[] | null {
   const candidates: readonly (readonly ShiftAccountKey[])[] =
     locationId === "main" ? [shiftAccountsForDate(date)] :
-    locationId === "alternatyva" ? [SHIFT_LEGACY_ACCOUNTS, SHIFT_ALL_ACCOUNTS] : [];
+    locationId === "alternatyva" ? [SHIFT_CASH_ACCOUNTS, SHIFT_LEGACY_ACCOUNTS, SHIFT_ALL_ACCOUNTS] : [];
   return candidates.find(keys => names.length === keys.length &&
     keys.every(key => names.includes(key))) ?? null;
 }
