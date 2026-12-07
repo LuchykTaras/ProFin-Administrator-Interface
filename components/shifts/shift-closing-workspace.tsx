@@ -747,7 +747,7 @@ setOwnerVerified(isVerifiedOwner);
 setSnapshot(data);
 
 setReadStatus(
-  `Отримано 7 KPI та ${data.accounts.length} рахунки. ${data.note ?? ""}`.trim()
+  `Отримано 7 KPI та ${data.accounts.length} рахунки. ${data.note ?? ""}`.trim() // Уточнити подання звіту Альтернативи чи потрібно підтвердження залишків власником?
 );
 
   } catch (error) {
