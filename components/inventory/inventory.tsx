@@ -297,43 +297,22 @@ export function Inventory({
   );
 
 
-  const statuses =
-    useMemo(
-      () => {
-        if (
-          !data
-        ) {
-          return [];
-        }
+  const statuses = useMemo(() => {
+  const defaults = [
+    "Активна",
+    "Закрита",
+    "Низький залишок",
+    "Скасовано"
+  ];
 
+  const existing = (data?.items ?? [])
+    .map(item => item.status)
+    .filter(Boolean);
 
-        return Array.from(
-          new Set(
-            data.items
-              .map(
-                item =>
-                  item.status
-              )
-              .filter(
-                Boolean
-              )
-          )
-        )
-          .sort(
-            (
-              left,
-              right
-            ) =>
-              left.localeCompare(
-                right,
-                "uk-UA"
-              )
-          );
-      },
-      [
-        data
-      ]
-    );
+  return Array.from(
+    new Set([...defaults, ...existing])
+  );
+}, [data]);
 
 
   const filteredItems =

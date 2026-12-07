@@ -1270,48 +1270,24 @@ if (delta.rows.length === 0) {
     );
 
 
-  const statuses =
-    useMemo(
-      () => {
-        if (!journal) {
-          return [];
-        }
+  const statuses = useMemo(() => {
+  const defaults = [
+    "Проведено",
+    "Скасовано"
+  ];
 
-
-        return Array.from(
-          new Set(
-            journal.rows
-              .map(
-                row =>
-                  row.values
-                    .recordStatus
-              )
-              .filter(
-                (
-                  value
-                ): value is string =>
-                  typeof value ===
-                    "string" &&
-                  value.trim()
-                    .length >
-                    0
-              )
-          )
-        ).sort(
-          (
-            left,
-            right
-          ) =>
-            left.localeCompare(
-              right,
-              "uk"
-            )
-        );
-      },
-      [
-        journal
-      ]
+  const existing = (journal?.rows ?? [])
+    .map(row => row.values.recordStatus)
+    .filter(
+      (value): value is string =>
+        typeof value === "string" &&
+        value.trim().length > 0
     );
+
+  return Array.from(
+    new Set([...defaults, ...existing])
+  );
+}, [journal]);
 
 
   const filteredRows =
