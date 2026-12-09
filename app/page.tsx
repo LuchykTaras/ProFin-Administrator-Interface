@@ -1068,11 +1068,8 @@ const [
 
 
       async function loadOperationTypes() {
-                setOperationTypesError(
-
-          ""
-
-        );
+  setOperationTypesLoading(true);
+  setOperationTypesError("");
 
         try {
           const schema =
