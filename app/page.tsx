@@ -27,13 +27,10 @@ import {
 } from "lucide-react";
 
 import {
-
   useCallback,
-
   useEffect,
-
+  useRef,
   useState
-
 } from "react";
 
 import type {
@@ -77,6 +74,13 @@ import {
   getInterfaceBootstrap,
   switchInterfaceLocation
 } from "@/lib/client/interface-api";
+
+import {
+  getDictionaries,
+  getCachedDictionaries,
+  getDictionariesCacheStatus,
+  clearDictionariesCache
+} from "@/lib/client/dictionaries-api";
 
 import {
   getOperationFormSchema,
@@ -802,6 +806,8 @@ const reportTransferConnection = useCallback(
       null
     );
 
+    const dictionariesStartedRef =
+  useRef<string | null>(null);
 
   const [
     loading,
@@ -1163,12 +1169,121 @@ const [
         controller.abort();
       };
     },
-    [
+        [
       bootstrap,
       active
     ]
   );
 
+  useEffect(() => {
+    if (!bootstrap || !bootstrap.permissions.operationCreate) {
+      dictionariesStartedRef.current = null;
+      clearDictionariesCache();
+      return;
+    }
+
+    if (loading || operationTypesLoading) {
+      return;
+    }
+
+    const current = bootstrap;
+    const context = current.context;
+
+    const key = JSON.stringify([
+      context.userId,
+      context.role,
+      context.sessionExpiresAt,
+      context.projectId,
+      context.locationId,
+      context.activeYear
+    ]);
+
+    if (dictionariesStartedRef.current === key) {
+      return;
+    }
+
+    dictionariesStartedRef.current = key;
+
+    const diagnostics =
+      new URLSearchParams(window.location.search)
+        .get("perf16diag") === "1";
+
+    async function loadDictionaries() {
+      try {
+        if (!diagnostics) {
+          await getDictionaries(current);
+          return;
+        }
+
+        const startedAt = performance.now();
+
+        const [first, second, third] =
+          await Promise.all([
+            getDictionaries(current),
+            getDictionaries(current),
+            getDictionaries(current)
+          ]);
+
+        const firstLoadMs =
+          performance.now() - startedAt;
+
+        if (dictionariesStartedRef.current !== key) {
+          return;
+        }
+
+        const cached = getCachedDictionaries(current);
+
+        if (!cached) {
+          return;
+        }
+
+        const ramStartedAt = performance.now();
+
+        const repeated = await getDictionaries(current);
+
+        const ramReadMs =
+          performance.now() - ramStartedAt;
+
+        if (dictionariesStartedRef.current !== key) {
+          return;
+        }
+
+        console.table({
+          test: "PERF16.5",
+          ...getDictionariesCacheStatus(),
+          concurrentCalls: 3,
+          identical:
+            JSON.stringify(first) === JSON.stringify(second) &&
+            JSON.stringify(first) === JSON.stringify(third) &&
+            JSON.stringify(first) === JSON.stringify(repeated),
+          independentCopies:
+            first !== second && first !== repeated,
+          firstLoadMs: Number(firstLoadMs.toFixed(2)),
+          ramReadMs: Number(ramReadMs.toFixed(3)),
+          appsScriptMs: first.durationMs,
+          serverTotalMs: first.totalDurationMs
+        });
+      } catch (error) {
+        if (
+          dictionariesStartedRef.current !== key ||
+          (error instanceof DOMException &&
+            error.name === "AbortError")
+        ) {
+          return;
+        }
+
+        console.warn(
+          "[PROFIN_DICTIONARIES_ERROR]",
+          getApiErrorMessage(
+            error,
+            "Не вдалося завантажити довідники."
+          )
+        );
+      }
+    }
+
+    void loadDictionaries();
+  }, [bootstrap, loading, operationTypesLoading]);
 
   async function logout() {
     if (
