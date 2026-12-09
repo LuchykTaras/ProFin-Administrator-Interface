@@ -6937,3 +6937,77 @@ svg.lucide-refresh-cw {
   color: #087d63;
   cursor: pointer;
 }
+
+.branch-dictionaries {
+  width: min(900px, 100%);
+  margin-top: 24px;
+  padding: 20px;
+  text-align: left;
+  box-sizing: border-box;
+}
+
+.branch-dictionaries h3 {
+  margin: 0 0 8px;
+}
+
+.branch-dictionaries-meta {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.branch-dictionaries-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 18px 0;
+}
+
+.branch-dictionaries-metrics > div {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  background: #daf5e5;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.branch-dictionaries-metrics span {
+  font-size: 12px;
+}
+
+.branch-dictionaries-metrics strong {
+  font-size: 24px;
+}
+
+.branch-dictionaries details {
+  padding: 12px;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.branch-dictionaries summary {
+  cursor: pointer;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.branch-dictionaries ul {
+  padding-left: 22px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+
+.branch-dictionary-category {
+  background: #fafcfb;
+}
+
+@media (max-width: 640px) {
+  .branch-dictionaries-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .branch-dictionaries {
+    padding: 12px;
+  }
+}

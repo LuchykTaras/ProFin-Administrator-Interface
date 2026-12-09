@@ -83,6 +83,10 @@ import {
 } from "@/lib/client/dictionaries-api";
 
 import {
+  BranchDictionaries
+} from "@/components/dictionaries/branch-dictionaries";
+
+import {
   getOperationFormSchema,
   prefetchOperationFormSchema
 } from "@/lib/client/operations-api";
@@ -2904,10 +2908,29 @@ onAdapterReady={
                           ? "Вихід…"
                           : "Вийти"
                       }
-                    </button>
+                                        </button>
                   </div>
                 )
               }
+
+              {active === "account" &&
+                bootstrap.permissions.operationCreate && (
+                  <BranchDictionaries
+                    key={JSON.stringify([
+                      context.userId,
+                      context.role,
+                      context.sessionExpiresAt,
+                      context.projectId,
+                      context.locationId,
+                      context.activeYear
+                    ])}
+                    bootstrap={bootstrap}
+                    branchName={getLocationDisplayName(
+                      context.locationName
+                    )}
+                  />
+                )}
+
             </section>
           )
         }
