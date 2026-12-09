@@ -1,6 +1,6 @@
 "use client";
 
-import { shiftAccountsForDate, shiftAccountsForContext, SHIFT_LEGACY_ACCOUNTS } from "@/lib/contracts/shift-account-schema";
+import { shiftAccountsForDate, shiftAccountsForContext, SHIFT_CASH_ACCOUNTS } from "@/lib/contracts/shift-account-schema";
 
 import { useEffect, useRef, useState } from "react";
 
@@ -169,7 +169,7 @@ const [snapshot, setSnapshot] =
 
 const activeAccountNames: readonly string[] = snapshot
   ? shiftAccountsForContext(shiftDate, locationId, snapshot.accounts.map(account => account.name)) ?? []
-  : locationId === "main" ? shiftAccountsForDate(shiftDate) : SHIFT_LEGACY_ACCOUNTS;
+  : locationId === "main" ? shiftAccountsForDate(shiftDate) : SHIFT_CASH_ACCOUNTS;
 const activeAccounts = ACCOUNTS.filter(account => activeAccountNames.includes(account.name));
 
 const manualAccounts = cashOnly
@@ -747,7 +747,7 @@ setOwnerVerified(isVerifiedOwner);
 setSnapshot(data);
 
 setReadStatus(
-  `Отримано 7 KPI та ${data.accounts.length} рахунки. ${data.note ?? ""}`.trim() // Уточнити подання звіту Альтернативи чи потрібно підтвердження залишків власником?
+  `Отримано 7 KPI та ${data.accounts.length} ${data.accounts.length === 1 ? "рахунок" : data.accounts.length === 4 ? "рахунки" : "рахунків"}. ${data.note ?? ""}`.trim() // Уточнити подання звіту Альтернативи чи потрібно підтвердження залишків власником?
 );
 
   } catch (error) {
@@ -901,7 +901,7 @@ setReadStatus(
 
             <div className={styles.rule} />
             <p className={styles.explain}>
-  Далі — сім показників, звірка рахунків,
+  Далі — сім показників, звірка каси,
   розбіжності та коментар адміністратора.
 </p>
             <div className={styles.controlbar}>
@@ -1090,11 +1090,7 @@ setReadStatus(
   Офіційне підтвердження виконує власник.
 </p>
 
-  <p className={styles.note}>
-    Адміністратор і власник можуть ввести залишки
-    чотирьох рахунків. Офіційне підтвердження
-    виконує власник.
-  </p>
+
 
   <div className={styles.initialGrid}>
     {missingOpeningAccounts.map(account => (
@@ -1341,7 +1337,7 @@ setReadStatus(
         
 <footer className={styles.foot}>
   <span className={styles.note}>
-    7 показників · {activeAccounts.length} {activeAccounts.length === 4 ? "рахунки" : "рахунків"} · єдиний серверний запис
+    7 показників · {activeAccounts.length} {activeAccounts.length === 1 ? "рахунок" : activeAccounts.length === 4 ? "рахунки" : "рахунків"} · єдиний серверний запис
   </span>
 
   {submitReady ? (
