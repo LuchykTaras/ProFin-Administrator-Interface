@@ -216,6 +216,9 @@ export async function GET(request: Request) {
         requestId,
         {
           ...dictionaries,
+          userId: context.userId,
+          role: context.role,
+          sessionExpiresAt: context.expiresAt,
           projectId: context.projectId,
           locationId: context.locationId,
           activeYear: context.activeYear,
