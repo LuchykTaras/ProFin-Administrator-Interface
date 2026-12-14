@@ -46,7 +46,13 @@ function fail(
   throw new AppError({
     status,
     code,
-    userMessage: "Google Identity verification failed."
+    userMessage: ({
+      SHIFT_GOOGLE_NONCE_MISMATCH: "Підтвердження належить іншому запиту. Почніть перевірку заново.",
+      SHIFT_GOOGLE_EMAIL_UNVERIFIED: "Google не підтвердив електронну адресу акаунта.",
+      SHIFT_GOOGLE_SUBJECT_MISMATCH: "Обраний Google-акаунт не відповідає прив’язці адміністратора.",
+      SHIFT_GOOGLE_EMAIL_MISMATCH: "Електронна адреса Google не відповідає прив’язці адміністратора.",
+      SHIFT_GOOGLE_CHALLENGE_EXPIRED: "Час підтвердження минув. Почніть перевірку заново."
+    } as Record<string, string>)[code] ?? "Не вдалося підтвердити Google-ідентичність. Повторіть перевірку."
   });
 }
 
@@ -214,15 +220,12 @@ export async function requireShiftGoogleToken(
 
   const payload = ticket.getPayload();
 
-  if (
-    !payload ||
-    payload.nonce !== nonce ||
-    payload.email_verified !== true ||
-    payload.sub !== identity.googleSub ||
-    payload.email?.trim().toLowerCase() !==
-      identity.googleEmail.trim().toLowerCase()
-  ) {
-    fail(403, "SHIFT_GOOGLE_IDENTITY_MISMATCH");
+  if (!payload) fail(403, "SHIFT_GOOGLE_IDENTITY_MISMATCH");
+  if (payload.nonce !== nonce) fail(403, "SHIFT_GOOGLE_NONCE_MISMATCH");
+  if (payload.email_verified !== true) fail(403, "SHIFT_GOOGLE_EMAIL_UNVERIFIED");
+  if (payload.sub !== identity.googleSub) fail(403, "SHIFT_GOOGLE_SUBJECT_MISMATCH");
+  if (payload.email?.trim().toLowerCase() !== identity.googleEmail.trim().toLowerCase()) {
+    fail(403, "SHIFT_GOOGLE_EMAIL_MISMATCH");
   }
 
   return {

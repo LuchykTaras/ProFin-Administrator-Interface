@@ -180,3 +180,7 @@
   .foot { padding: 12px; }
   .foot .note { display: none; }
 }
+
+.confirmedCard { border-color: #13805f; }
+.confirmedPill { background: #e0f3e9; color: #086044; }
+.shell .actions button[aria-pressed="true"] { background: #e0f3e9; border-color: #13805f; color: #086044; }

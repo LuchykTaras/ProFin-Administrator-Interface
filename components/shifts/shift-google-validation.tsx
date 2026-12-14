@@ -72,6 +72,7 @@ type Props = {
   date: string;
   mode?: "VALIDATE" | "SUBMIT";
   buttonClassName?: string;
+  autoValidateFingerprint?: string | null;
 
   getDraft?: () =>
     | ShiftReportSubmissionDraft
@@ -83,6 +84,7 @@ type Props = {
     code: string;
     decision: string;
     draftFingerprint: string;
+    userMessage?: string;
     reportId?: string;
   }) => void;
 };
@@ -92,7 +94,8 @@ export function ShiftGoogleValidation({
   getDraft,
   onResult,
   mode = "VALIDATE",
-  buttonClassName
+  buttonClassName,
+  autoValidateFingerprint
 }: Props) {
   const [scriptReady, setScriptReady] =
     useState(false);
@@ -358,6 +361,7 @@ setStatus(
         decision:
           result.data?.decision ?? "BLOCKED",
         draftFingerprint,
+        userMessage: result.userMessage,
         reportId: result.data?.reportId
       });
 
@@ -387,7 +391,7 @@ setStatus(
     }
     }, [mode]);
 
-  const start = useCallback(async () => {
+  const start = useCallback(async (automatic = false) => {
     if (busyRef.current || !date || submitted) {
       return;
     }
@@ -416,7 +420,7 @@ setStatus(
 
     try {
       const response = await fetch(
-        `/api/shifts/reports/validate?date=${encodeURIComponent(date)}`,
+        `/api/shifts/reports/validate?date=${encodeURIComponent(date)}${automatic ? "&sessionOnly=1" : ""}`,
         {
           method: "GET",
           credentials: "same-origin",
@@ -448,12 +452,22 @@ setStatus(
           issuedAt: Date.now()
         };
       } else {
+        if (automatic && result.code === "SHIFT_GOOGLE_MANUAL_REQUIRED" &&
+            result.data?.authenticationMode === "GOOGLE_IDENTITY") {
+          setStatus("Для серверної перевірки підтвердіть Google-акаунт вручну.");
+          return;
+        }
         if (
           result.code !== "SHIFT_GOOGLE_CHALLENGE_READY" ||
           !result.data?.clientId ||
           !result.data?.nonce
         ) {
           throw new Error("GOOGLE_CHALLENGE_FAILED");
+        }
+
+        if (automatic) {
+          setStatus("Для серверної перевірки підтвердіть Google-акаунт вручну.");
+          return;
         }
 
         setChallenge({
@@ -488,6 +502,17 @@ setStatus(
     needsReconciliation,
     submit
   ]);
+
+  const lastAutoFingerprint = useRef<string | null>(null);
+  useEffect(() => {
+    if (mode !== "VALIDATE" || !autoValidateFingerprint || busy || challenge ||
+        lastAutoFingerprint.current === autoValidateFingerprint) return;
+    const timer = window.setTimeout(() => {
+      lastAutoFingerprint.current = autoValidateFingerprint;
+      void start(true);
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [mode, autoValidateFingerprint, busy, challenge, start]);
 
   useEffect(() => {
     const element = buttonRef.current;

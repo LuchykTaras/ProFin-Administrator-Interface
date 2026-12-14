@@ -948,13 +948,13 @@ setReadStatus(
           </div>
 
           {KPI.map((metric, index) => (
-            <div className={styles.card} key={metric.key}>
+            <div className={`${styles.card} ${kpiEntries[metric.key]?.mode === "CONFIRMED" ? styles.confirmedCard : ""}`} key={metric.key}>
               <div className={styles.cardTop}>
                 <h3 className={styles.cardTitle}>
                   {index + 1}. {metric.label}
                 </h3>
-                <span className={styles.statusPill}>
-               {snapshot ? "Завантажено" : "Не перевірено"}
+                <span className={`${styles.statusPill} ${kpiEntries[metric.key]?.mode === "CONFIRMED" ? styles.confirmedPill : ""}`}>
+               {kpiEntries[metric.key]?.mode === "CONFIRMED" ? "Підтверджено" : kpiEntries[metric.key]?.mode === "CORRECTED" ? "Коригування" : snapshot ? "Завантажено" : "Не перевірено"}
               </span>
               </div>
               <div className={styles.eyebrow}>За даними ProFin</div>
@@ -965,6 +965,7 @@ setReadStatus(
 <div className={styles.actions}>
   <button
     type="button"
+    aria-pressed={kpiEntries[metric.key]?.mode === "CONFIRMED"}
     disabled={!snapshot || checking}
     onClick={() => {
       const auto = snapshot?.metrics.find(
@@ -990,6 +991,7 @@ setReadStatus(
 
   <button
     type="button"
+    aria-pressed={kpiEntries[metric.key]?.mode === "CORRECTED"}
     disabled={!snapshot || checking}
     onClick={() => {
       const auto = snapshot?.metrics.find(
@@ -1201,7 +1203,7 @@ setReadStatus(
               </p>
               <div className={styles.accountExpected}>
                 <span>Залишок за ProFin</span>
-                <strong>—</strong>
+                <strong>{(() => { const expected = automaticAccountEnd(account.name); return expected === null ? "—" : formatValue(expected, "UAH"); })()}</strong>
               </div>
               
 <div className={styles.accountEntry}>
@@ -1268,7 +1270,7 @@ setReadStatus(
           ))}
 
           <div className={styles.controlbar}>
-            <button type="button" disabled>Розрахувати залишки ProFin</button>
+            <span className={styles.note}>Очікуваний залишок розраховується автоматично за завантаженими даними. Остаточну звірку виконує сервер.</span>
           </div>
 
           <section className={`${styles.surface} ${styles.commentPanel}`}>
@@ -1299,6 +1301,7 @@ setReadStatus(
     key={snapshot?.revision}
     date={shiftDate}
     mode="VALIDATE"
+    autoValidateFingerprint={draftFingerprint}
     getDraft={buildReportDraft}
     onResult={result => {
       const passed =
@@ -1314,7 +1317,7 @@ setReadStatus(
       setValidationStatus(
         passed
           ? "Серверна перевірка успішна. Можна подавати звіт."
-          : `Перевірку відхилено: ${result.code}.`
+          : `Перевірку відхилено: ${result.userMessage ?? result.code}.`
       );
     }}
   />
@@ -1340,6 +1343,7 @@ setReadStatus(
     7 показників · {activeAccounts.length} {activeAccounts.length === 1 ? "рахунок" : activeAccounts.length === 4 ? "рахунки" : "рахунків"} · єдиний серверний запис
   </span>
 
+  {!submitReady && !officialReportSent && <span className={styles.note} role="status">{!snapshot ? "Завантажте дані ProFin." : completedKpis !== KPI.length ? "Опрацюйте всі показники." : snapshot.ownerReviewRequiredForDate && !ownerVerified ? "Сервер вимагає перевірки власником." : !draftReady ? "Перевірте ПІБ, фактичний залишок та обов’язкові поля." : "Виконайте успішну серверну перевірку звіту."}</span>}
   {submitReady ? (
     <ShiftGoogleValidation
       key={`submit-${snapshot?.revision}`}
@@ -1372,7 +1376,7 @@ setReadStatus(
   );
         } else {
           setValidationStatus(
-            `Подання відхилено: ${result.code} (HTTP ${result.http}).`
+            `Подання відхилено: ${result.userMessage ?? result.code} (HTTP ${result.http}).`
           );
         }
       }}

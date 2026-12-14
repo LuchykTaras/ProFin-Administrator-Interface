@@ -502,9 +502,12 @@ export async function GET(request: Request) {
 
     const dates = params.getAll("date");
 
+    const sessionOnly = params.getAll("sessionOnly");
     if (
       dates.length !== 1 ||
-      [...params.keys()].some(key => key !== "date")
+      sessionOnly.length > 1 ||
+      (sessionOnly.length === 1 && sessionOnly[0] !== "1") ||
+      [...params.keys()].some(key => key !== "date" && key !== "sessionOnly")
     ) {
       fail(
         400,
@@ -536,6 +539,14 @@ if (isBabSessionIdentity(identity)) {
       "SHIFT_SESSION_READY"
     )
   );
+}
+
+// Automatic validation must not replace a manually issued Google challenge.
+if (sessionOnly.length === 1) {
+  return noStore(apiOk(requestId, {
+    authenticationMode: "GOOGLE_IDENTITY",
+    canSubmit: false
+  }, "Підтвердьте Google-акаунт вручну.", "SHIFT_GOOGLE_MANUAL_REQUIRED"));
 }
 
 const challenge =
