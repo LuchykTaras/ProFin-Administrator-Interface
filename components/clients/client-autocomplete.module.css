@@ -1,0 +1,92 @@
+.root {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.control {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.control input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 42px 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+}
+
+.control input:focus {
+  outline: 2px solid color-mix(in srgb, var(--green-700) 24%, transparent);
+  border-color: var(--green-700);
+}
+
+.clear {
+  position: absolute;
+  inset-inline-end: 5px;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #52616a;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.clear:hover,
+.clear:focus-visible {
+  background: #eef3f2;
+}
+
+.options {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-height: min(280px, 45vh);
+  overflow-y: auto;
+  margin: 0;
+  margin-top: 4px;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: 0 10px 26px rgb(15 23 42 / 16%);
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.option {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 9px 11px;
+  border-radius: 6px;
+  color: var(--text);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.option:hover,
+.option.active {
+  background: #eaf4f1;
+}
+
+.empty {
+  padding: 11px;
+  color: #66737b;
+  font-size: 0.92rem;
+}
+
+@media (max-width: 640px) {
+  .options {
+    max-height: 40vh;
+  }
+}

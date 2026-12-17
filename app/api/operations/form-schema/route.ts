@@ -11,6 +11,8 @@ import {
 import {
   getOperationFormSchema
 } from "@/lib/server/operation-form-schema";
+import { callAppsScriptAdapter } from "@/lib/server/apps-script-transport";
+import { AppError } from "@/lib/server/errors";
 
 import {
   requireSessionContext
@@ -23,6 +25,11 @@ export const runtime =
 
 export const dynamic =
   "force-dynamic";
+
+function privateNoStore<T extends Response>(response: T): T {
+  response.headers.set("Cache-Control", "private, no-store, max-age=0");
+  return response;
+}
 
 
 export async function GET(
@@ -50,6 +57,39 @@ export async function GET(
       new URL(
         request.url
       );
+
+    if (url.searchParams.get("mode") === "options" && url.searchParams.get("kind") === "stored-vaccines") {
+      const response = await callAppsScriptAdapter<{
+        schemaMode: "STORED_VACCINES_ONLY";
+      }, unknown>({
+        requestId, command: "getOperationFormSchemaWeb", context,
+        idempotencyKey: null, signal: request.signal,
+        payload: { schemaMode: "STORED_VACCINES_ONLY" }
+      });
+      const envelope = response.data as Record<string, unknown> | null;
+      const data = envelope && "result" in envelope ? envelope.result : envelope;
+      if (!data || typeof data !== "object" || !Array.isArray((data as Record<string, unknown>).options)) {
+        throw new AppError({ status: 502, code: "INVALID_STORED_VACCINE_OPTIONS_RESPONSE",
+          userMessage: "Не вдалося отримати перелік вакцин на зберіганні.", retryable: true });
+      }
+      const options = (data as { options: unknown[] }).options;
+      const seen = new Set<string>();
+      for (const item of options) {
+        if (!item || typeof item !== "object" || typeof (item as Record<string, unknown>).value !== "string" ||
+            typeof (item as Record<string, unknown>).label !== "string") {
+          throw new AppError({ status: 502, code: "INVALID_STORED_VACCINE_OPTION",
+            userMessage: "Сервер повернув некоректний перелік вакцин.", retryable: false });
+        }
+        const value = String((item as Record<string, unknown>).value).trim();
+        const label = String((item as Record<string, unknown>).label).trim();
+        if (!value || !label || seen.has(value)) {
+          throw new AppError({ status: 502, code: "INVALID_STORED_VACCINE_OPTION",
+            userMessage: "Сервер повернув повторні або порожні вакцини.", retryable: false });
+        }
+        seen.add(value);
+      }
+      return privateNoStore(apiOk(requestId, { options }, "Список вакцин отримано.", "STORED_VACCINE_OPTIONS"));
+    }
 
 
     /*
@@ -176,9 +216,9 @@ const deferPatientOptions =
     );
 
   } catch (error) {
-    return apiFromError(
+    return privateNoStore(apiFromError(
       requestId,
       error
-    );
+    ));
   }
 }

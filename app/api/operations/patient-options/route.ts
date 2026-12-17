@@ -50,19 +50,6 @@ export async function GET(request: Request) {
       "operation:create"
     );
 
-    if (
-      process.env
-        .NEXT_PUBLIC_PROFIN_PARALLEL_INCOME_SCHEMA_ENABLED !==
-      "true"
-    ) {
-      throw new AppError({
-        status: 404,
-        code: "PATIENT_OPTIONS_DISABLED",
-        userMessage: "Маршрут недоступний.",
-        retryable: false
-      });
-    }
-
     const response = await callAppsScriptAdapter<
       {
         schemaMode: "PATIENTS_ONLY";

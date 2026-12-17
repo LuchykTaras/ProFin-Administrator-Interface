@@ -27,10 +27,16 @@ import {
 } from "@/lib/client/api-client";
 
 import {
-  clearOperationFormSchemaCache,
-  createOperation,
-  getOperationFormSchema
+  createOperation
 } from "@/lib/client/operations-api";
+
+import { getDictionaries } from "@/lib/client/dictionaries-api";
+import { submitClientA83 } from "@/lib/client/client-create-a83";
+import type { ClientCreateA83Committed } from "@/lib/contracts/client-create-a83";
+import { invalidateOperationPatientOptionsCacheForLocation } from "@/lib/client/operation-patients-api";
+import { buildLocalOperationFormSchema } from "@/lib/client/operation-form-local";
+import { getInventory } from "@/lib/client/inventory-api";
+import { ClientAutocomplete } from "@/components/clients/client-autocomplete";
 
 import {
   getOperationPatientOptions
@@ -46,9 +52,11 @@ import type {
   OperationFormSchema,
   OperationFormSection
 } from "@/lib/contracts/operations";
+import type { InterfaceBootstrapData } from "@/lib/contracts/interface";
 
 
 type OperationFormModalProps = {
+  bootstrap: InterfaceBootstrapData | null;
   open: boolean;
 
   domainReady: boolean;
@@ -108,11 +116,6 @@ const CONDITIONAL_BLOCKS = [
   { id: "asset", title: "Актив" },
     { id: "vaccine-status", title: "Статус вакцини" }
 ] as const;
-
-const PERF11_ENABLED =
-  process.env
-    .NEXT_PUBLIC_PROFIN_PARALLEL_INCOME_SCHEMA_ENABLED ===
-  "true";
 
 const PERF15_ENABLED =
   process.env
@@ -536,6 +539,22 @@ function FieldControl({
     !field.enabled;
 
   if (
+    field.key === "patient" ||
+    field.key === "vaccinePatient"
+  ) {
+    return (
+      <ClientAutocomplete
+        options={field.options ?? []}
+        value={value}
+        onChange={onChange}
+        disabled={disabled}
+        placeholder={field.placeholder}
+        label={field.label}
+      />
+    );
+  }
+
+  if (
     field.kind ===
       "select" ||
     field.kind ===
@@ -835,9 +854,12 @@ function FormSection({
                       rawValue
                     );
 
+              const isClientChoice = field.key === "patient" || field.key === "vaccinePatient";
+              const FieldWrapper = isClientChoice ? "div" : "label";
+
 
               return (
-                <label
+                <FieldWrapper
                   key={
                     field.key
                   }
@@ -901,7 +923,7 @@ function FormSection({
                       </small>
                     )
                   }
-                </label>
+                </FieldWrapper>
               );
             }
           )
@@ -913,6 +935,7 @@ function FormSection({
 
 
 export function OperationFormModal({
+  bootstrap,
   open,
   domainReady,
   initialOperationType,
@@ -949,6 +972,7 @@ const [
   useState<NewClientDraft>(
     EMPTY_NEW_CLIENT_DRAFT
   );
+const [createdClientId, setCreatedClientId] = useState("");
 
   const [
     loading,
@@ -1044,6 +1068,8 @@ const [
     patientOptionsRefreshKey,
     setPatientOptionsRefreshKey
   ] = useState(0);
+  const [inventoryOptions, setInventoryOptions] = useState<OperationFieldOption[]>([]);
+  const [storedVaccineOptions, setStoredVaccineOptions] = useState<OperationFieldOption[]>([]);
 
   const activeOperationType =
     String(
@@ -1062,6 +1088,10 @@ const [
     >(
       null
     );
+
+  // Keep A83 identity/key across retries after an uncertain client write.
+  const createdClientRef = useRef<ClientCreateA83Committed | null>(null);
+  const clientCreateKeyRef = useRef<string | null>(null);
 
 
   const loadSchemaForSelection =
@@ -1088,23 +1118,8 @@ const [
 
 
         try {
-                    const nextSchema =
-            await getOperationFormSchema({
-              operationType:
-                selection.operationType,
-
-              category:
-                selection.category,
-
-              article:
-                selection.article,
-
-              deferPatientOptions:
-                PERF11_ENABLED &&
-                selection.operationType === "Доходи",
-
-              signal
-            });
+          if (!bootstrap) throw new Error("DICTIONARIES_CONTEXT_UNAVAILABLE");
+          const dictionaries = await getDictionaries(bootstrap);
 
 
           if (
@@ -1116,30 +1131,29 @@ const [
           }
 
 
-                    if (process.env.NODE_ENV === "development") {
+          const nextSchema = buildLocalOperationFormSchema(
+            dictionaries,
+            {
+              operationType: selection.operationType ?? "",
+              category: selection.category,
+              article: selection.article
+            },
+            bootstrap.context.timezone
+          );
+          if (!nextSchema) throw new Error("FORM_RULE_NOT_FOUND");
+          if (process.env.NODE_ENV === "development") {
             console.table(
               nextSchema.sections
                 .filter(section => section.id !== "basic")
                 .map(section => ({
                   block: section.id,
                   active: section.visible,
-                  visibleFields:
-                    section.fields.filter(
-                      field => field.visible
-                    ).map(field => field.key).join(", "),
-                  optionsCount:
-                    section.fields.reduce(
-                      (total, field) =>
-                        total + (field.options?.length ?? 0),
-                      0
-                    )
+                  visibleFields: section.fields.filter(field => field.visible).map(field => field.key).join(", "),
+                  optionsCount: section.fields.reduce((total, field) => total + (field.options?.length ?? 0), 0)
                 }))
             );
           }
-
-          setSchema(
-            nextSchema
-          );
+          setSchema(nextSchema);
 
         } catch (
           loadError
@@ -1183,7 +1197,7 @@ const [
           }
         }
       },
-      []
+      [bootstrap]
     );
 
 
@@ -1196,6 +1210,11 @@ const [
       if (
         !open
       ) {
+        setPatientOptions(null);
+        setPatientOptionsError("");
+        setInventoryOptions([]);
+        setStoredVaccineOptions([]);
+        setPatientOptionsRefreshKey(0);
         return;
       }
 
@@ -1246,8 +1265,10 @@ setSubmitError(
       );
 
 
-      idempotencyKeyRef.current =
-        null;
+      idempotencyKeyRef.current = null;
+      createdClientRef.current = null;
+      clientCreateKeyRef.current = null;
+      setCreatedClientId("");
     },
 [
   open,
@@ -1302,16 +1323,27 @@ setSubmitError(
   );
 
   useEffect(() => {
+    if (!open || !bootstrap) return;
+    const refreshForChangedDictionaries = (event: Event) => {
+      const detail = (event as CustomEvent<{ locationId?: string }>).detail;
+      if (detail?.locationId && detail.locationId !== bootstrap.context.locationId) return;
+      void loadSchemaForSelection({
+        operationType: String(draft.type || initialOperationType || "").trim() || null,
+        category: String(draft.category || "").trim() || null,
+        article: String(draft.article || "").trim() || null
+      });
+    };
+    window.addEventListener("profin:dictionaries-updated", refreshForChangedDictionaries);
+    return () => window.removeEventListener("profin:dictionaries-updated", refreshForChangedDictionaries);
+  }, [open, bootstrap, draft.type, draft.category, draft.article, initialOperationType, loadSchemaForSelection]);
+
+  useEffect(() => {
     if (
       !open ||
-      !PERF11_ENABLED ||
-      activeOperationType !== "Доходи"
-    ) {
-      setPatientOptions(null);
-      setPatientOptionsError("");
-      setPatientOptionsLoading(false);
-      return;
-    }
+      !schema?.sections.some(section => section.fields.some(field => field.key === "patient" && field.visible)) ||
+      !bootstrap ||
+      patientOptions !== null
+    ) return;
 
     const controller = new AbortController();
 
@@ -1319,7 +1351,7 @@ setSubmitError(
     setPatientOptionsError("");
     setPatientOptionsLoading(true);
 
-    void getOperationPatientOptions(controller.signal)
+    void getOperationPatientOptions(bootstrap, controller.signal, patientOptionsRefreshKey > 0)
       .then(items => {
         if (!controller.signal.aborted) {
           setPatientOptions(items);
@@ -1346,10 +1378,67 @@ setSubmitError(
     };
   }, [
     open,
-    activeOperationType,
+    bootstrap,
+    schema,
+    patientOptions,
     patientOptionsRefreshKey,
     reloadKey
   ]);
+
+  useEffect(() => {
+    const refreshPatients = (event: Event) => {
+      const locationId = (event as CustomEvent<{ locationId?: string }>).detail?.locationId;
+      if (locationId && locationId !== bootstrap?.context.locationId) return;
+      setPatientOptions(null);
+      setPatientOptionsError("");
+      setPatientOptionsRefreshKey(value => value + 1);
+    };
+    window.addEventListener("profin:patient-options-invalidated", refreshPatients);
+    return () => window.removeEventListener("profin:patient-options-invalidated", refreshPatients);
+  }, [bootstrap?.context.locationId]);
+
+  useEffect(() => {
+    const needsInventory = Boolean(open && schema?.sections.some(section =>
+      section.fields.some(field => field.key === "inventoryName" && field.visible)
+    ) && bootstrap);
+    if (!needsInventory || !bootstrap) { setInventoryOptions([]); return; }
+    const currentBootstrap = bootstrap;
+    const controller = new AbortController();
+    void Promise.all([getDictionaries(currentBootstrap), getInventory(controller.signal)])
+      .then(([dictionaries, inventory]) => {
+        if (controller.signal.aborted) return;
+        const category = String(draft.category ?? "").trim();
+        const article = String(draft.article ?? "").trim();
+        const rule = dictionaries.formRules.rules.find(item =>
+          item.operationType === activeOperationType && item.category === category && item.article === article
+        ) ?? dictionaries.formRules.rules.find(item =>
+          item.operationType === activeOperationType && item.category === category && !item.article
+        );
+        const names = [...new Set(inventory.items
+          .filter(item => item.availableQuantity > 0 && (!rule?.inventoryType || item.inventoryType === rule.inventoryType))
+          .map(item => item.inventoryName.trim()).filter(Boolean))];
+        setInventoryOptions(names.map(value => ({ value, label: value })));
+      })
+      .catch(() => { if (!controller.signal.aborted) setInventoryOptions([]); });
+    return () => controller.abort();
+  }, [open, schema, bootstrap, activeOperationType, draft.category, draft.article]);
+
+  useEffect(() => {
+    const needsStoredVaccines = Boolean(open && schema?.sections.some(section =>
+      section.fields.some(field => field.key === "storedVaccineId" && field.visible)
+    ));
+    if (!needsStoredVaccines) { setStoredVaccineOptions([]); return; }
+    const controller = new AbortController();
+    void fetch("/api/operations/form-schema?mode=options&kind=stored-vaccines", {
+      cache: "no-store", signal: controller.signal
+    }).then(async response => {
+      const body = await response.json();
+      if (!response.ok) throw new Error(body?.message || "Помилка списку вакцин");
+      return body.data?.options as OperationFieldOption[];
+    }).then(items => { if (!controller.signal.aborted) setStoredVaccineOptions(items); })
+      .catch(() => { if (!controller.signal.aborted) setStoredVaccineOptions([]); });
+    return () => controller.abort();
+  }, [open, schema, reloadKey]);
 
   /*
    * Нова schema не повинна
@@ -1501,16 +1590,29 @@ setSubmitError(
     )
       ? tree[category]
       : null;
+  const hasDynamicFields = schema.sections.some(section => section.fields.some(field =>
+    field.visible && (field.key === "patient" || field.key === "inventoryName" || field.key === "storedVaccineId")
+  ));
 
   if (
     !schema.patientOptionsDeferred &&
-    !localArticles
+    !localArticles &&
+    !hasDynamicFields
   ) {
     return schema;
   }
 
+  const storedVaccineFieldVisible = schema.sections.some(section =>
+    section.fields.some(field => field.key === "storedVaccineId" && field.visible)
+  );
+  const storedOptionsReady = storedVaccineOptions.length > 0;
+
   return {
     ...schema,
+    canSubmit: schema.canSubmit || (
+      storedVaccineFieldVisible && storedOptionsReady &&
+      schema.unavailableReason === "Немає доступних вакцин на зберіганні."
+    ),
     sections: schema.sections.map(section => ({
       ...section,
       fields: section.fields.map(field => {
@@ -1525,6 +1627,13 @@ setSubmitError(
               patientOptions !== null &&
               patientOptions.length > 0
           };
+        }
+
+        if (field.key === "inventoryName" && field.visible) {
+          return { ...field, options: inventoryOptions, enabled: inventoryOptions.length > 0 };
+        }
+        if (field.key === "storedVaccineId" && field.visible) {
+          return { ...field, options: storedVaccineOptions, enabled: storedVaccineOptions.length > 0 };
         }
 
         if (
@@ -1545,6 +1654,8 @@ setSubmitError(
 }, [
   schema,
   patientOptions,
+  inventoryOptions,
+  storedVaccineOptions,
   draft.category,
   activeOperationType,
   loading
@@ -1598,7 +1709,8 @@ const newClientFieldsComplete =
           ) {
             if (
               !field.visible ||
-              !field.required
+              !field.required ||
+              (initialNewClient && (field.key === "patient" || field.key === "vaccinePatient"))
             ) {
               continue;
             }
@@ -1629,7 +1741,8 @@ const newClientFieldsComplete =
       },
       [
         visibleSections,
-        draft
+        draft,
+        initialNewClient
       ]
     );
 
@@ -1654,7 +1767,7 @@ function changeNewClientField(
     string
 ) {
   if (
-    submitting
+    submitting || createdClientRef.current
   ) {
     return;
   }
@@ -1750,11 +1863,9 @@ function changeField(
       field.key ===
       "type"
     ) {
-      nextDraft.category =
-        "";
-
-      nextDraft.article =
-        "";
+      nextDraft.category = "";
+      nextDraft.article = "";
+      nextDraft.transferTo = "";
     }
 
 
@@ -1883,6 +1994,7 @@ const canSubmit =
     modalDomainReady &&
     schema?.canSubmit &&
     (
+      initialNewClient ||
       !schema.patientOptionsDeferred ||
       (
         patientOptions !== null &&
@@ -1954,14 +2066,39 @@ const canSubmit =
        * належать до поточного
        * domain-сценарію.
        */
-            const operation =
-        buildCreateOperationInput(
-          draft,
-          displaySchema,
-          initialOperationType,
-          normalizedNewClient
+            let createdClient = createdClientRef.current;
+      if (initialNewClient && normalizedNewClient && !createdClient) {
+        if (!bootstrap || !["main", "alternatyva"].includes(bootstrap.context.locationId)) {
+          throw new Error("CLIENT_CREATE_CONTEXT_UNAVAILABLE");
+        }
+        if (!clientCreateKeyRef.current) {
+          clientCreateKeyRef.current = `profin-client-a83-${crypto.randomUUID()}`;
+        }
+        const clientResult = await submitClientA83(
+          { mode: "COMMIT", client: normalizedNewClient },
+          clientCreateKeyRef.current,
+          bootstrap.context.locationId as "main" | "alternatyva"
         );
+        if (clientResult.mode !== "COMMIT" || clientResult.locationId !== bootstrap.context.locationId ||
+            !/^CL-\d{8}-\d{6}-[A-Z0-9]{4}$/.test(clientResult.clientId)) {
+          throw new Error("CLIENT_CREATE_RESULT_INVALID");
+        }
+        createdClient = clientResult;
+        createdClientRef.current = clientResult;
+        setCreatedClientId(clientResult.clientId);
+        invalidateOperationPatientOptionsCacheForLocation(bootstrap.context.locationId);
+        window.dispatchEvent(new CustomEvent("profin:client-created", {
+          detail: { locationId: bootstrap.context.locationId, clientId: clientResult.clientId }
+        }));
+      }
 
+      const operation = buildCreateOperationInput(
+        draft,
+        displaySchema,
+        initialOperationType,
+        null
+      );
+      if (createdClient) operation.patientId = createdClient.clientId;
 
       const result =
         await createOperation({
@@ -1970,6 +2107,10 @@ const canSubmit =
           idempotencyKey:
             idempotencyKeyRef.current
         });
+
+      // A new client may have been written by this operation. Invalidate only
+      // the independent patient-options cache; static dictionaries stay warm.
+      if (normalizedNewClient && bootstrap) invalidateOperationPatientOptionsCacheForLocation(bootstrap.context.locationId);
 
 
       setSubmitResult(
@@ -2341,6 +2482,18 @@ if (isUnconfirmedWrite) {
             )
           }
 
+          {schema?.sections.some(section => section.fields.some(field => field.key === "patient" && field.visible)) &&
+           patientOptions !== null && !patientOptionsLoading ? (
+            <button type="button" className="operation-schema-retry"
+              onClick={() => {
+                setPatientOptions(null);
+                setPatientOptionsError("");
+                setPatientOptionsRefreshKey(value => value + 1);
+              }}>
+              Оновити список клієнтів
+            </button>
+          ) : null}
+
           {schema?.patientOptionsDeferred &&
 patientOptionsError ? (
   <div
@@ -2395,7 +2548,6 @@ patientOptionsError ? (
 
                   onClick={
                     () => {
-                      clearOperationFormSchemaCache();
 
                       setReloadKey(
                         value =>
@@ -2547,9 +2699,8 @@ patientOptionsError ? (
 
                     disabled={
                       submitting ||
-                      Boolean(
-                        submitResult
-                      )
+                      Boolean(submitResult) ||
+                      Boolean(createdClientId)
                     }
 
                     placeholder=
@@ -2592,7 +2743,7 @@ patientOptionsError ? (
 
                   <UkrainianDatePicker
                     value={newClientDraft.birthDate}
-                    disabled={submitting || Boolean(submitResult)}
+                    disabled={submitting || Boolean(submitResult) || Boolean(createdClientId)}
                     onChange={value => changeNewClientField("birthDate", value)}
                     ariaLabel="Дата народження"
                   />
@@ -2628,9 +2779,8 @@ patientOptionsError ? (
 
                     disabled={
                       submitting ||
-                      Boolean(
-                        submitResult
-                      )
+                      Boolean(submitResult) ||
+                      Boolean(createdClientId)
                     }
 
                     placeholder=
@@ -2676,9 +2826,8 @@ patientOptionsError ? (
 
                     disabled={
                       submitting ||
-                      Boolean(
-                        submitResult
-                      )
+                      Boolean(submitResult) ||
+                      Boolean(createdClientId)
                     }
 
                     placeholder=
@@ -2699,6 +2848,12 @@ patientOptionsError ? (
         )
       }
 
+
+      {createdClientId && !submitResult ? (
+        <div className="operation-schema-refresh-bar" role="status">
+          Клієнта створено ({createdClientId}). Повторне подання використає цей CLIENT_ID без дублювання картки.
+        </div>
+      ) : null}
 
       {
         initialNewClient &&
@@ -2783,7 +2938,8 @@ patientOptionsError ? (
                               "",
 
                             article:
-                              ""
+                              "",
+                            transferTo: ""
                           })
                         );
 

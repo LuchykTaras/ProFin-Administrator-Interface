@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import {
   getDictionaries,
   getCachedDictionaries,
+  refreshDictionaries,
   type DictionariesData
 } from "@/lib/client/dictionaries-api";
 
@@ -93,6 +94,15 @@ export function BranchDictionaries({
   return (
     <section className="branch-dictionaries card">
       <h3>Довідники філії</h3>
+      <button type="button" className="secondary-button" disabled={loading}
+        onClick={async () => {
+          setLoading(true); setError("");
+          try { setData(await refreshDictionaries(bootstrap)); }
+          catch (loadError) { setError(getApiErrorMessage(loadError, "Не вдалося оновити довідники.")); }
+          finally { setLoading(false); }
+        }}>
+        Оновити довідники
+      </button>
 
       <p className="branch-dictionaries-meta">
         {branchName} · {bootstrap.context.activeYear}

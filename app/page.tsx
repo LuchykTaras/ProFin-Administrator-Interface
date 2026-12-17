@@ -81,15 +81,11 @@ import {
   getDictionariesCacheStatus,
   clearDictionariesCache
 } from "@/lib/client/dictionaries-api";
+import { invalidateOperationPatientOptionsCache } from "@/lib/client/operation-patients-api";
 
 import {
   BranchDictionaries
 } from "@/components/dictionaries/branch-dictionaries";
-
-import {
-  getOperationFormSchema,
-  prefetchOperationFormSchema
-} from "@/lib/client/operations-api";
 
 import {
   cancelOperation
@@ -1048,15 +1044,8 @@ const [
         return;
       }
 
-      if (
-
-        !bootstrap
-
-          .permissions
-
-          .operationCreate
-
-      ) {
+      const dictionaryBootstrap = bootstrap;
+      if (!dictionaryBootstrap || !dictionaryBootstrap.permissions.operationCreate) {
         setOperationTypes(
           []
         );
@@ -1082,11 +1071,8 @@ const [
   setOperationTypesError("");
 
         try {
-          const schema =
-            await getOperationFormSchema({
-              signal:
-                controller.signal
-            });
+          const dictionaries =
+            await getDictionaries(dictionaryBootstrap);
 
 
           if (
@@ -1098,11 +1084,13 @@ const [
           }
 
 
-          const enabledTypes =
-            schema.operationTypes.filter(
-              item =>
-                item.enabled
-            );
+          const enabledTypes: OperationTypeOption[] =
+            dictionaries.operationTypes.map(value => ({
+              value,
+              label: value,
+              enabled: true,
+              source: "DOMAIN"
+            }));
 
 
           setOperationTypes(
@@ -1288,6 +1276,29 @@ const [
 
     void loadDictionaries();
   }, [bootstrap, loading, operationTypesLoading]);
+
+  useEffect(() => {
+    if (!bootstrap?.permissions.operationCreate) return;
+    const timer = window.setInterval(() => {
+      void getDictionaries(bootstrap).catch(() => undefined);
+    }, 5 * 60_000);
+    return () => window.clearInterval(timer);
+  }, [bootstrap]);
+
+  useEffect(() => {
+    if (!bootstrap?.permissions.operationCreate) return;
+    const onDictionariesUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<{ locationId?: string }>).detail;
+      if (detail?.locationId && detail.locationId !== bootstrap.context.locationId) return;
+      const current = getCachedDictionaries(bootstrap);
+      if (!current) return;
+      setOperationTypes(current.operationTypes.map(value => ({
+        value, label: value, enabled: true, source: "DOMAIN"
+      })));
+    };
+    window.addEventListener("profin:dictionaries-updated", onDictionariesUpdated);
+    return () => window.removeEventListener("profin:dictionaries-updated", onDictionariesUpdated);
+  }, [bootstrap]);
 
   async function logout() {
     if (
@@ -2263,21 +2274,6 @@ const [
                                 tone=
                                   "green"
 
-                                onIntent={
-                                  () => {
-                                    void prefetchOperationFormSchema({
-                                      operationType:
-                                        operationType.value,
-
-                                      category:
-                                        null,
-
-                                      article:
-                                        null
-                                    });
-                                  }
-                                }
-
                               onClick={
                                    () => {
                                      setNewClientMode(false);
@@ -2327,35 +2323,8 @@ const [
                             !domainReady
                           }
 
-                          onIntent={
-                            () => {
-                              void prefetchOperationFormSchema({
-                                operationType:
-                                  null,
-
-                                category:
-                                  null,
-
-                                article:
-                                  null
-                              });
-                            }
-                          }
-
                           onClick={
                             () => {
-                              void prefetchOperationFormSchema({
-                                operationType:
-                                  null,
-
-                                category:
-                                  null,
-
-                                article:
-                                  null
-                              });
-
-
                               setSelectedOperationType(
                                 null
                               );
@@ -3147,6 +3116,7 @@ onAdapterReady={
 
 
         <OperationFormModal
+  bootstrap={bootstrap}
   key={
     operationModalOpen
       ? newClientMode
@@ -3176,6 +3146,7 @@ onAdapterReady={
               if (
                 result.clientCreated
               ) {
+                invalidateOperationPatientOptionsCache();
                 setBirthdayRefreshKey(
                   value =>
                     value + 1

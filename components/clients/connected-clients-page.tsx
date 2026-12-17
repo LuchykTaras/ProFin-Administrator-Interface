@@ -5,6 +5,7 @@ import { ClientsPage } from "@/components/clients/clients-page";
 import { NewClientStandaloneA83 } from "@/components/clients/new-client-standalone-a83";
 import { getClientDirectoryPage } from "@/lib/client/client-directory-api";
 import { getApiErrorMessage } from "@/lib/client/api-client";
+import { invalidateOperationPatientOptionsCache } from "@/lib/client/operation-patients-api";
 import type { ClientDirectoryItem } from "@/lib/contracts/client-directory";
 
 const PAGE_SIZE = 50;
@@ -186,6 +187,7 @@ searchDisabled={standaloneOpen}
     open={active && standaloneOpen}
     onClose={() => setStandaloneOpen(false)}
     onSuccess={result => {
+      invalidateOperationPatientOptionsCache();
       setStandaloneOpen(false);
       setQuery(result.clientId);
       setOffset(0);

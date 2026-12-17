@@ -28,6 +28,11 @@ export const runtime =
 export const dynamic =
   "force-dynamic";
 
+function privateNoStore<T extends Response>(response: T): T {
+  response.headers.set("Cache-Control", "private, no-store, max-age=0");
+  return response;
+}
+
 
 export async function GET(
   request:
@@ -95,7 +100,7 @@ export async function GET(
       });
 
 
-    return apiOk(
+    return privateNoStore(apiOk(
       requestId,
 
       inventory,
@@ -103,14 +108,14 @@ export async function GET(
       "Дані складу отримано.",
 
       "INVENTORY_READ_SUCCESS"
-    );
+    ));
 
   } catch (
     error
   ) {
-    return apiFromError(
+    return privateNoStore(apiFromError(
       requestId,
       error
-    );
+    ));
   }
 }

@@ -56,12 +56,21 @@ function stringList(
 function validateDictionaries(value: unknown) {
   if (
     !isRecord(value) ||
-    value.version !== "PROFIN_DICTIONARIES_PERF16_V1" ||
+    value.version !== "PROFIN_DICTIONARIES_PERF16_V2" ||
     value.source !== "DOMAIN" ||
     value.schemaMode !== "DICTIONARIES_ONLY" ||
     value.domainOptionsReady !== true ||
     value.canSubmit !== false ||
-    !Array.isArray(value.groups)
+    !Array.isArray(value.groups) ||
+    !isRecord(value.formRules) ||
+    value.formRules.version !== "PROFIN_OPERATION_FORM_RULES_V1" ||
+    !Array.isArray(value.formRules.sections) ||
+    !Array.isArray(value.formRules.rules) ||
+    !Array.isArray(value.formRules.statusArticles) ||
+    !isRecord(value.formRules.inventoryReceiptOptions) ||
+    !isRecord(value.dictionaryRevision) ||
+    typeof value.dictionaryRevision.tracked !== "boolean" ||
+    !(typeof value.dictionaryRevision.revision === "string" || value.dictionaryRevision.revision === null)
   ) {
     invalidDictionary("contract");
   }
@@ -138,6 +147,81 @@ function validateDictionaries(value: unknown) {
     invalidDictionary("operationGroups");
   }
 
+  const ruleIds = new Set<string>();
+  const formRules = value.formRules.rules.map(rule => {
+    if (
+      !isRecord(rule) ||
+      typeof rule.operationType !== "string" ||
+      !operationTypes.includes(rule.operationType) ||
+      typeof rule.category !== "string" ||
+      typeof rule.article !== "string" ||
+      (rule.articleMode !== "LIST" && rule.articleMode !== "MANUAL") ||
+      !Array.isArray(rule.sections) ||
+      !Array.isArray(rule.fields) ||
+      typeof rule.requiresPatients !== "boolean" ||
+      typeof rule.requiresStoredVaccines !== "boolean" ||
+      typeof rule.requiresInventory !== "boolean" ||
+      typeof rule.staticWriteEnabled !== "boolean"
+    ) invalidDictionary("formRules.rules");
+
+    const id = JSON.stringify([rule.operationType, rule.category, rule.article]);
+    if (ruleIds.has(id)) invalidDictionary("duplicateFormRule");
+    ruleIds.add(id);
+
+    const sections = rule.sections.map(section => {
+      if (!isRecord(section) || typeof section.id !== "string" ||
+          typeof section.title !== "string" || typeof section.order !== "number" ||
+          typeof section.visible !== "boolean" || typeof section.domainControlled !== "boolean") {
+        invalidDictionary("formRules.sections");
+      }
+      return section;
+    });
+    const fields = rule.fields.map(field => {
+      if (!isRecord(field) || typeof field.key !== "string" ||
+          typeof field.label !== "string" || typeof field.kind !== "string" ||
+          typeof field.section !== "string" || typeof field.order !== "number" ||
+          typeof field.required !== "boolean" || typeof field.visible !== "boolean" ||
+          typeof field.enabled !== "boolean" ||
+          (field.dynamicOptions !== null && !["PATIENTS", "STORED_VACCINES", "INVENTORY"].includes(String(field.dynamicOptions)))) {
+        invalidDictionary("formRules.fields");
+      }
+      return field;
+    });
+    return {...rule, sections, fields};
+  });
+
+  const hasRule = (type: string, category: string, article: string) =>
+    ruleIds.has(JSON.stringify([type, category, article]));
+  for (const group of groups) {
+    if (!hasRule(group.operationType, "", "")) invalidDictionary("missingTypeRule");
+    for (const category of group.categories) {
+      if (!hasRule(group.operationType, category.category, "")) invalidDictionary("missingCategoryRule");
+      if (category.articleMode === "LIST") {
+        for (const article of category.articles) {
+          if (!hasRule(group.operationType, category.category, article)) invalidDictionary("missingArticleRule");
+        }
+      }
+    }
+  }
+
+  const baseSections = value.formRules.sections.map(section => {
+    if (!isRecord(section) || typeof section.id !== "string" ||
+        typeof section.title !== "string" || typeof section.order !== "number" ||
+        typeof section.visible !== "boolean" || typeof section.domainControlled !== "boolean") {
+      invalidDictionary("formRules.sections");
+    }
+    return section;
+  });
+
+  const statusArticles = stringList(value.formRules.statusArticles, "formRules.statusArticles");
+  const inventoryReceiptOptions: Record<string, string[]> = {};
+  for (const [key, values] of Object.entries(value.formRules.inventoryReceiptOptions)) {
+    if (!key.trim()) invalidDictionary("inventoryReceiptOptions.key");
+    inventoryReceiptOptions[key] = stringList(values, `inventoryReceiptOptions.${key}`);
+  }
+
+  if (formRules.length === 0) invalidDictionary("emptyFormRules");
+
   return {
     version: value.version,
     source: "DOMAIN",
@@ -147,6 +231,14 @@ function validateDictionaries(value: unknown) {
     accounts,
     doctors,
     groups,
+    dictionaryRevision: value.dictionaryRevision,
+    formRules: {
+      version: "PROFIN_OPERATION_FORM_RULES_V1",
+      sections: baseSections,
+      statusArticles,
+      inventoryReceiptOptions,
+      rules: formRules
+    },
     canSubmit: false,
     checkedAt: value.checkedAt,
     durationMs: value.durationMs
@@ -171,7 +263,29 @@ export async function GET(request: Request) {
 
     assertPermission(context, "operation:create");
 
-    if (new URL(request.url).searchParams.size !== 0) {
+    const url = new URL(request.url);
+    if (url.searchParams.get("mode") === "revision" && url.searchParams.size === 1) {
+      const revisionResponse = await callAppsScriptAdapter<{
+        schemaMode: "DICTIONARY_REVISION_ONLY";
+      }, unknown>({
+        requestId, command: "getOperationFormSchemaWeb", context,
+        idempotencyKey: null, signal: request.signal,
+        payload: { schemaMode: "DICTIONARY_REVISION_ONLY" }
+      });
+      const envelope = revisionResponse.data;
+      const raw = isRecord(envelope) && "result" in envelope ? envelope.result : envelope;
+      if (!isRecord(raw) || raw.schemaMode !== "DICTIONARY_REVISION_ONLY" ||
+          !isRecord(raw.dictionaryRevision) || typeof raw.dictionaryRevision.tracked !== "boolean" ||
+          !(typeof raw.dictionaryRevision.revision === "string" || raw.dictionaryRevision.revision === null)) {
+        invalidDictionary("revision");
+      }
+      return noStore(apiOk(requestId, {
+        version: "PROFIN_DICTIONARIES_PERF16_V2",
+        dictionaryRevision: raw.dictionaryRevision
+      }, "Версію довідників перевірено.", "DICTIONARIES_REVISION"));
+    }
+
+    if (url.searchParams.size !== 0) {
       throw new AppError({
         status: 400,
         code: "INVALID_DICTIONARIES_REQUEST",

@@ -368,6 +368,13 @@ const startedAt = Date.now();
 let phase = "SESSION";
 let routeReadyAt: number | null = null;
 let domainReadyAt: number | null = null;
+let phaseStartedAt = startedAt;
+const phaseTimings: Array<{ phase: string; ms: number }> = [];
+const markTiming = (name: string) => {
+  const now = Date.now();
+  phaseTimings.push({ phase: name, ms: now - phaseStartedAt });
+  phaseStartedAt = now;
+};
 
   try {
     const context =
@@ -377,6 +384,7 @@ let domainReadyAt: number | null = null;
       context,
       "operation:create"
     );
+    markTiming("SESSION_AND_AUTHORIZATION");
 
     let body: unknown;
 
@@ -393,6 +401,7 @@ let domainReadyAt: number | null = null;
         retryable: false
       });
     }
+    markTiming("JSON_BODY_READ");
 
     if (!isRecord(body)) {
       throw new AppError({
@@ -435,6 +444,7 @@ let domainReadyAt: number | null = null;
       normalizeOperation(
         body.operation
       );
+    markTiming("BODY_AND_DOMAIN_INPUT_VALIDATION");
 
     const idempotencyKey =
       request.headers
@@ -476,6 +486,7 @@ const annualRoute =
   );
 
 routeReadyAt = Date.now();
+markTiming("TRUSTED_ROUTE_LOOKUP");
 
 phase = "DOMAIN_ADAPTER";
 
@@ -509,6 +520,7 @@ phase = "DOMAIN_ADAPTER";
       });
 
       domainReadyAt = Date.now();
+      markTiming("APPS_SCRIPT_ADAPTER");
       phase = "CONTROL_PLANE";
 
     const data =
@@ -765,6 +777,7 @@ phase = "DOMAIN_ADAPTER";
     }
 
     phase = "DONE";
+    markTiming("CONTROL_PLANE_AND_RESPONSE_PREPARATION");
 
     return apiOk(
       requestId,
@@ -797,6 +810,7 @@ phase = "DOMAIN_ADAPTER";
       event: "PROFIN_OPERATION_TIMING",
       requestId,
       phase,
+      phaseTimings,
       totalMs: completedAt - startedAt,
       beforeDomainMs: routeReadyAt === null
         ? null
