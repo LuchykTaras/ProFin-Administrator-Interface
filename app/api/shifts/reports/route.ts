@@ -1,5 +1,5 @@
 import {
-  requireR3BabReportIdentity
+  requireR3BabHistoryIdentity
 } from "@/lib/server/r3-bab-identity";
 
 
@@ -155,7 +155,7 @@ const url = new URL(request.url);
   });
 }
 
-const identity = await requireR3BabReportIdentity(
+const identity = await requireR3BabHistoryIdentity(
   context,
   `${year}-01-01`
 );
