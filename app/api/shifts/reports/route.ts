@@ -1,5 +1,4 @@
 import {
-  requireR3BabVerifiedIdentity,
   requireR3BabReportIdentity
 } from "@/lib/server/r3-bab-identity";
 
@@ -156,16 +155,10 @@ const url = new URL(request.url);
   });
 }
 
-const identity =
-  context.locationId === "alternatyva"
-    ? await requireR3BabReportIdentity(
-        context,
-        `${year}-01-01`
-      )
-    : await requireR3BabVerifiedIdentity(
-        context,
-        `${year}-01-01`
-      );
+const identity = await requireR3BabReportIdentity(
+  context,
+  `${year}-01-01`
+);
 
     const adapter = await callAppsScriptAdapter<
       {
