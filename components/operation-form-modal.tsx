@@ -1236,7 +1236,9 @@ const [createdClientId, setCreatedClientId] = useState("");
 
 
       setDraft(
-  {}
+  initialNewClient && !initialOperationType
+    ? { type: "Доходи" }
+    : {}
 );
 
 
@@ -1297,7 +1299,8 @@ setSubmitError(
       void loadSchemaForSelection(
         {
           operationType:
-            initialOperationType,
+            initialOperationType ??
+            (initialNewClient ? "Доходи" : null),
 
           category:
             null,
@@ -1318,6 +1321,7 @@ setSubmitError(
       open,
       reloadKey,
       initialOperationType,
+      initialNewClient,
             loadSchemaForSelection
     ]
   );
