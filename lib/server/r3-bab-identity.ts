@@ -163,3 +163,40 @@ export async function requireR3BabReportIdentity(
 
   return readVerifiedGoogleIdentity(context);
 }
+
+/** Read-only history identity from the authenticated Vercel session.
+ * Does not require Google Identity or a spreadsheet ACL. Write routes keep
+ * using requireR3BabReportIdentity and their existing stronger proof. */
+export type R3BabHistoryIdentity = {
+  authenticationMode: "PROFIN_SESSION";
+  userId: string;
+};
+
+export async function requireR3BabHistoryIdentity(
+  context: SessionContext,
+  date: string
+): Promise<R3BabHistoryIdentity> {
+  assertPermission(context, "shift:read");
+  const expectedBookId = context.locationId === "main"
+    ? BAB_SPREADSHEET_ID
+    : context.locationId === "alternatyva" &&
+      process.env.PROFIN_ALT_SHIFT_REPORTS_ENABLED === "true"
+      ? "1Xq-byiSUVSOhNB30rDGrt9WecxI9unZEMXwxvwuhPM8"
+      : null;
+  if (!expectedBookId || context.projectId !== "demo-project" ||
+      ![2026, 2027].includes(context.activeYear) ||
+      !["OWNER", "SENIOR_ADMIN"].includes(context.role) ||
+      typeof context.userId !== "string" || !context.userId.trim()) {
+    throw new AppError({status:403, code:"SHIFT_HISTORY_ROLE_DENIED",
+      userMessage:"Недостатньо прав для перегляду історії."});
+  }
+  const route = await resolveAppsScriptAnnualRoute(context, date);
+  if (route.projectId !== context.projectId ||
+      route.locationId !== context.locationId || route.year !== context.activeYear ||
+      route.routeMode !== "PRODUCTION" || route.status !== "ACTIVE" ||
+      route.spreadsheetId !== expectedBookId) {
+    throw new AppError({status:403, code:"SHIFT_HISTORY_ROUTE_DENIED",
+      userMessage:"Фінансовий маршрут історії не підтверджено."});
+  }
+  return { authenticationMode: "PROFIN_SESSION", userId: context.userId };
+}
