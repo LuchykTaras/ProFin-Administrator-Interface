@@ -421,9 +421,12 @@ const reportsByDay = new Map<string, ShiftReport[]>();
     )
     .slice()
     .sort((a, b) =>
-      a.shiftDate.localeCompare(b.shiftDate) ||
-      (reportVersion(a) ?? 0) -
-        (reportVersion(b) ?? 0)
+      b.shiftDate.localeCompare(a.shiftDate) ||
+      (reportVersion(b) ?? 0) -
+        (reportVersion(a) ?? 0) ||
+      String(b.submittedAt ?? '').localeCompare(
+        String(a.submittedAt ?? '')
+      )
     );
 
     return (
