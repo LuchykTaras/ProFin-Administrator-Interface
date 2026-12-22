@@ -260,7 +260,7 @@ export function OperationCorrectionModal({ open, onClose }: Props) {
               </label>
               {kind !== "SIMPLE_OPERATION" && <div className="cancel-modal-notice">
                 <AlertTriangle size={19} />
-                <div><strong>Перевірка перед записом</strong><span>Партія має бути прийнята в цій філії. Після перевірки введіть нову дату та причину; сервер перевірить, чи не змінилась партія.</span></div>
+                <div><strong>Перевірка перед записом</strong><span>{kind === "INVENTORY_EXPIRY" ? "Партія має бути прийнята в цій філії. Після перевірки введіть нову дату та причину; сервер перевірить, чи не змінилась партія." : "Для закупки перевірте ID та нову собівартість. Після перегляду плану змін додайте причину корекції."}</span></div>
               </div>}
               <label className="cancel-operation-field">
                 <span>{kind === "INVENTORY_EXPIRY" ? "ID партії" : kind === "PURCHASE_COST" ? "ID закупки" : "ID операції"}</span>
