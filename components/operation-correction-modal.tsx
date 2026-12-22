@@ -272,7 +272,7 @@ export function OperationCorrectionModal({ open, onClose }: Props) {
               </label>}
               {!preview ? (
                 !purchasePreview && !simplePreview && <button type="button" className="cancel-primary-button" disabled={busy || !lotId.trim() || (kind === "PURCHASE_COST" && !newUnitCost)} onClick={() => void loadPreview()}>
-                  {busy ? "Перевіряю…" : "Перевірити партію"}
+                  {busy ? "Перевіряю…" : kind === "INVENTORY_EXPIRY" ? "Перевірити партію" : kind === "PURCHASE_COST" ? "Перевірити закупку" : "Перевірити операцію"}
                 </button>
               ) : (
                 <>
