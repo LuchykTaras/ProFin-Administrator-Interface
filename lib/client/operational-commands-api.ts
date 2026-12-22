@@ -7,6 +7,16 @@ import type {
   CloseShiftResult,
   CreateTransferInput,
   CreateTransferResult,
+  ExpiryCorrectionInput,
+  ExpiryCorrectionPreviewResult,
+  ExpiryCorrectionResult,
+  PurchaseCostCorrectionInput,
+  PurchaseCostCorrectionPreviewInput,
+  PurchaseCostCorrectionPreviewResult,
+  PurchaseCostCorrectionResult,
+  SimpleOperationCorrectionInput,
+  SimpleOperationCorrectionPreviewResult,
+  SimpleOperationCorrectionResult,
   IdempotentCommandResult,
   IncomingTransferItem,
   OutgoingTransferItem,
@@ -100,6 +110,114 @@ export function cancelOperation(
     options,
     "EMPTY_CANCEL_OPERATION_RESULT",
     "Сервер не підтвердив скасування операції."
+  );
+}
+
+export async function getExpiryCorrectionPreview(
+  lotId: string,
+  signal?: AbortSignal
+): Promise<ExpiryCorrectionPreviewResult> {
+  const envelope = await apiRequest<ExpiryCorrectionPreviewResult>(
+    "/api/operations/correction/preview",
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "INVENTORY_EXPIRY", lotId }),
+      signal
+    }
+  );
+  if (!envelope.data?.lotId) {
+    throw new ApiClientError({
+      status: 502,
+      code: "EMPTY_CORRECTION_PREVIEW",
+      userMessage: "Сервер не підтвердив дані партії.",
+      requestId: envelope.requestId,
+      retryable: false
+    });
+  }
+  return envelope.data;
+}
+
+export function requestExpiryCorrection(
+  options: CommandOptions<ExpiryCorrectionInput>
+) {
+  return postCommand<ExpiryCorrectionInput, ExpiryCorrectionResult>(
+    "/api/operations/correction",
+    options,
+    "EMPTY_CORRECTION_RESULT",
+    "Сервер не підтвердив корекцію терміну придатності."
+  );
+}
+
+export async function getPurchaseCostCorrectionPreview(
+  input: PurchaseCostCorrectionPreviewInput,
+  signal?: AbortSignal
+): Promise<PurchaseCostCorrectionPreviewResult> {
+  const envelope = await apiRequest<PurchaseCostCorrectionPreviewResult>(
+    "/api/operations/correction/preview",
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(input),
+      signal
+    }
+  );
+  if (!envelope.data?.operationId || envelope.data.kind !== "PURCHASE_COST") {
+    throw new ApiClientError({
+      status: 502,
+      code: "EMPTY_PURCHASE_CORRECTION_PREVIEW",
+      userMessage: "Сервер не підтвердив план корекції закупки.",
+      requestId: envelope.requestId,
+      retryable: false
+    });
+  }
+  return envelope.data;
+}
+
+export async function getSimpleOperationCorrectionPreview(
+  operationId: string,
+  signal?: AbortSignal
+): Promise<SimpleOperationCorrectionPreviewResult> {
+  const envelope = await apiRequest<SimpleOperationCorrectionPreviewResult>(
+    "/api/operations/correction/preview",
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "SIMPLE_OPERATION", operationId }),
+      signal
+    }
+  );
+  if (!envelope.data?.operationId || envelope.data.kind !== "SIMPLE_OPERATION") {
+    throw new ApiClientError({
+      status: 502,
+      code: "EMPTY_SIMPLE_CORRECTION_PREVIEW",
+      userMessage: "Сервер не підтвердив дані операції для корекції.",
+      requestId: envelope.requestId,
+      retryable: false
+    });
+  }
+  return envelope.data;
+}
+
+export function requestSimpleOperationCorrection(
+  options: CommandOptions<SimpleOperationCorrectionInput>
+) {
+  return postCommand<SimpleOperationCorrectionInput, SimpleOperationCorrectionResult>(
+    "/api/operations/correction",
+    options,
+    "EMPTY_SIMPLE_CORRECTION_RESULT",
+    "Сервер не підтвердив корекцію операції."
+  );
+}
+
+export function requestPurchaseCostCorrection(
+  options: CommandOptions<PurchaseCostCorrectionInput>
+) {
+  return postCommand<PurchaseCostCorrectionInput, PurchaseCostCorrectionResult>(
+    "/api/operations/correction",
+    options,
+    "EMPTY_PURCHASE_CORRECTION_RESULT",
+    "Сервер не підтвердив корекцію собівартості."
   );
 }
 

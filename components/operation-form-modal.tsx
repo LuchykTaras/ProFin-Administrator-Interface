@@ -27,15 +27,13 @@ import {
 } from "@/lib/client/api-client";
 
 import {
-  createOperation
+  createOperation,
+  getOperationFormSchema
 } from "@/lib/client/operations-api";
 
-import { getDictionaries } from "@/lib/client/dictionaries-api";
 import { submitClientA83 } from "@/lib/client/client-create-a83";
 import type { ClientCreateA83Committed } from "@/lib/contracts/client-create-a83";
 import { invalidateOperationPatientOptionsCacheForLocation } from "@/lib/client/operation-patients-api";
-import { buildLocalOperationFormSchema } from "@/lib/client/operation-form-local";
-import { getInventory } from "@/lib/client/inventory-api";
 import { ClientAutocomplete } from "@/components/clients/client-autocomplete";
 
 import {
@@ -753,7 +751,7 @@ function FieldControl({
 }
 
 
-function FormSection({
+export function FormSection({
   section,
   draft,
   onFieldChange,
@@ -1068,8 +1066,6 @@ const [createdClientId, setCreatedClientId] = useState("");
     patientOptionsRefreshKey,
     setPatientOptionsRefreshKey
   ] = useState(0);
-  const [inventoryOptions, setInventoryOptions] = useState<OperationFieldOption[]>([]);
-  const [storedVaccineOptions, setStoredVaccineOptions] = useState<OperationFieldOption[]>([]);
 
   const activeOperationType =
     String(
@@ -1119,28 +1115,23 @@ const [createdClientId, setCreatedClientId] = useState("");
 
         try {
           if (!bootstrap) throw new Error("DICTIONARIES_CONTEXT_UNAVAILABLE");
-          const dictionaries = await getDictionaries(bootstrap);
-
+          const nextSchema = await getOperationFormSchema({
+            operationType: selection.operationType,
+            category: selection.category,
+            article: selection.article,
+            schemaMode: selection.operationType ? "FULL" : "LIGHT",
+            deferPatientOptions: selection.operationType === "Доходи",
+            signal,
+            cacheMode: "reload"
+          });
 
           if (
             signal?.aborted ||
-            requestSequence !==
-              schemaRequestSequence.current
+            requestSequence !== schemaRequestSequence.current
           ) {
             return;
           }
 
-
-          const nextSchema = buildLocalOperationFormSchema(
-            dictionaries,
-            {
-              operationType: selection.operationType ?? "",
-              category: selection.category,
-              article: selection.article
-            },
-            bootstrap.context.timezone
-          );
-          if (!nextSchema) throw new Error("FORM_RULE_NOT_FOUND");
           if (process.env.NODE_ENV === "development") {
             console.table(
               nextSchema.sections
@@ -1212,8 +1203,6 @@ const [createdClientId, setCreatedClientId] = useState("");
       ) {
         setPatientOptions(null);
         setPatientOptionsError("");
-        setInventoryOptions([]);
-        setStoredVaccineOptions([]);
         setPatientOptionsRefreshKey(0);
         return;
       }
@@ -1401,49 +1390,6 @@ setSubmitError(
     return () => window.removeEventListener("profin:patient-options-invalidated", refreshPatients);
   }, [bootstrap?.context.locationId]);
 
-  useEffect(() => {
-    const needsInventory = Boolean(open && schema?.sections.some(section =>
-      section.fields.some(field => field.key === "inventoryName" && field.visible)
-    ) && bootstrap);
-    if (!needsInventory || !bootstrap) { setInventoryOptions([]); return; }
-    const currentBootstrap = bootstrap;
-    const controller = new AbortController();
-    void Promise.all([getDictionaries(currentBootstrap), getInventory(controller.signal)])
-      .then(([dictionaries, inventory]) => {
-        if (controller.signal.aborted) return;
-        const category = String(draft.category ?? "").trim();
-        const article = String(draft.article ?? "").trim();
-        const rule = dictionaries.formRules.rules.find(item =>
-          item.operationType === activeOperationType && item.category === category && item.article === article
-        ) ?? dictionaries.formRules.rules.find(item =>
-          item.operationType === activeOperationType && item.category === category && !item.article
-        );
-        const names = [...new Set(inventory.items
-          .filter(item => item.availableQuantity > 0 && (!rule?.inventoryType || item.inventoryType === rule.inventoryType))
-          .map(item => item.inventoryName.trim()).filter(Boolean))];
-        setInventoryOptions(names.map(value => ({ value, label: value })));
-      })
-      .catch(() => { if (!controller.signal.aborted) setInventoryOptions([]); });
-    return () => controller.abort();
-  }, [open, schema, bootstrap, activeOperationType, draft.category, draft.article]);
-
-  useEffect(() => {
-    const needsStoredVaccines = Boolean(open && schema?.sections.some(section =>
-      section.fields.some(field => field.key === "storedVaccineId" && field.visible)
-    ));
-    if (!needsStoredVaccines) { setStoredVaccineOptions([]); return; }
-    const controller = new AbortController();
-    void fetch("/api/operations/form-schema?mode=options&kind=stored-vaccines", {
-      cache: "no-store", signal: controller.signal
-    }).then(async response => {
-      const body = await response.json();
-      if (!response.ok) throw new Error(body?.message || "Помилка списку вакцин");
-      return body.data?.options as OperationFieldOption[];
-    }).then(items => { if (!controller.signal.aborted) setStoredVaccineOptions(items); })
-      .catch(() => { if (!controller.signal.aborted) setStoredVaccineOptions([]); });
-    return () => controller.abort();
-  }, [open, schema, reloadKey]);
-
   /*
    * Нова schema не повинна
    * стирати вже введені поля.
@@ -1594,29 +1540,15 @@ setSubmitError(
     )
       ? tree[category]
       : null;
-  const hasDynamicFields = schema.sections.some(section => section.fields.some(field =>
-    field.visible && (field.key === "patient" || field.key === "inventoryName" || field.key === "storedVaccineId")
-  ));
-
   if (
     !schema.patientOptionsDeferred &&
-    !localArticles &&
-    !hasDynamicFields
+    !localArticles
   ) {
     return schema;
   }
 
-  const storedVaccineFieldVisible = schema.sections.some(section =>
-    section.fields.some(field => field.key === "storedVaccineId" && field.visible)
-  );
-  const storedOptionsReady = storedVaccineOptions.length > 0;
-
   return {
     ...schema,
-    canSubmit: schema.canSubmit || (
-      storedVaccineFieldVisible && storedOptionsReady &&
-      schema.unavailableReason === "Немає доступних вакцин на зберіганні."
-    ),
     sections: schema.sections.map(section => ({
       ...section,
       fields: section.fields.map(field => {
@@ -1631,13 +1563,6 @@ setSubmitError(
               patientOptions !== null &&
               patientOptions.length > 0
           };
-        }
-
-        if (field.key === "inventoryName" && field.visible) {
-          return { ...field, options: inventoryOptions, enabled: inventoryOptions.length > 0 };
-        }
-        if (field.key === "storedVaccineId" && field.visible) {
-          return { ...field, options: storedVaccineOptions, enabled: storedVaccineOptions.length > 0 };
         }
 
         if (
@@ -1658,8 +1583,6 @@ setSubmitError(
 }, [
   schema,
   patientOptions,
-  inventoryOptions,
-  storedVaccineOptions,
   draft.category,
   activeOperationType,
   loading

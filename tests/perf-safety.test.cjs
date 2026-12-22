@@ -67,15 +67,18 @@ test('write remains protected by session, RBAC, route, and adapter', () => {
 });
 
 test('performance logging contains no operation payload or patient fields', () => {
-  for (const src of [createRoute, journalRoute]) {
-    assert.match(src, /PROFIN_\w+_TIMING/);
-    const logger = src.match(
-      /console\.info\(JSON\.stringify\(\{[\s\S]*?\}\)\);/
-    );
-
-    assert.ok(logger);
+  for (const [src, eventName] of [
+    [createRoute, "PROFIN_OPERATION_TIMING"],
+    [journalRoute, "PROFIN_JOURNAL_INITIAL_TIMING"]
+  ]) {
+    const loggerStart = src.indexOf("console.info");
+    assert.notEqual(loggerStart, -1);
+    const loggerEnd = src.indexOf(");", loggerStart);
+    assert.ok(loggerEnd > loggerStart);
+    const logger = src.slice(loggerStart, loggerEnd + 2);
+    assert.ok(logger.includes(eventName));
     assert.doesNotMatch(
-      logger[0],
+      logger,
       /payload|patient|spreadsheetId|amount|email|secret/i
     );
   }

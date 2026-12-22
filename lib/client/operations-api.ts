@@ -16,6 +16,7 @@ export type OperationFormSchemaMode =
 
 
 export type GetOperationFormSchemaOptions = {
+  purpose?: "create" | "correction";
   operationType?:
     string | null;
 
@@ -45,6 +46,7 @@ export type GetOperationFormSchemaOptions = {
 
 
 export type OperationFormSchemaSelection = {
+  purpose?: "create" | "correction";
   operationType?:
     string | null;
 
@@ -164,6 +166,7 @@ function buildOperationSchemaCacheKey(
     OperationFormSchemaSelection
 ): string {
   return JSON.stringify([
+    options.purpose ?? "create",
     resolveOperationSchemaMode(
       options
     ),
@@ -201,6 +204,10 @@ function buildOperationSchemaPath(
       options
     ).toLowerCase()
   );
+
+  if (options.purpose === "correction") {
+    params.set("purpose", "correction");
+  }
 
 
   if (
@@ -354,6 +361,7 @@ if (typeof window !== "undefined") {
 
     const selection:
     OperationFormSchemaSelection = {
+      purpose: options.purpose ?? "create",
       operationType:
         options.operationType ?? null,
 

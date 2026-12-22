@@ -14,6 +14,131 @@ export type CancelOperationResult = {
   warnings: string[];
 };
 
+export type ExpiryCorrectionPreviewInput = {
+  kind: "INVENTORY_EXPIRY";
+  lotId: string;
+};
+
+export type ExpiryCorrectionPreviewResult = {
+  kind: "INVENTORY_EXPIRY";
+  lotId: string;
+  inventoryType: string;
+  inventoryName: string;
+  series: string;
+  acceptedQuantity: number;
+  expiryDate: string;
+  canApply: boolean;
+};
+
+export type ExpiryCorrectionInput = {
+  kind: "INVENTORY_EXPIRY";
+  lotId: string;
+  expectedExpiry: string;
+  newExpiry: string;
+  reason: string;
+};
+
+export type ExpiryCorrectionResult = {
+  version: string;
+  kind: "INVENTORY_EXPIRY";
+  lotId: string;
+  oldExpiry: string;
+  newExpiry: string;
+  eventId: string;
+  status: "COMPLETED";
+};
+
+export type PurchaseCostCorrectionPreviewInput = {
+  kind: "PURCHASE_COST";
+  operationId: string;
+  newUnitCost: number;
+};
+
+export type PurchaseCostCorrectionPreviewResult = {
+  kind: "PURCHASE_COST";
+  operationId: string;
+  branchName: string;
+  currentUnitCost: number;
+  currentQuantity: number;
+  currentAmount: number;
+  newUnitCost: number;
+  newPurchaseAmount: number;
+  financialOnly: boolean;
+  outstandingTransferred: number;
+  blockers: string[];
+  warnings: string[];
+  changeCount: number;
+  changesBySheet: Record<string, number>;
+  checksum: string;
+  canApply: boolean;
+};
+
+export type PurchaseCostCorrectionInput = {
+  kind: "PURCHASE_COST";
+  operationId: string;
+  expectedChecksum: string;
+  newUnitCost: number;
+  reason: string;
+};
+
+export type PurchaseCostCorrectionResult = {
+  kind: "PURCHASE_COST";
+  status: "COMPLETED";
+  eventId: string;
+  operationId: string;
+  oldUnitCost: number;
+  newUnitCost: number;
+  changedCellCount: number;
+  affectedVaccineOperations: string[];
+  financialOnly: boolean;
+};
+
+export type SimpleOperationCorrectionValues = {
+  date: string;
+  account: string;
+  transferTo?: string;
+  type: "Доходи" | "Витрати";
+  category: string;
+  article: string;
+  doctor?: string;
+  patientId?: string;
+  unitPrice?: number | string | null;
+  quantity?: number | string | null;
+  amount: number | string;
+  comment?: string;
+};
+
+export type SimpleOperationCorrectionPreviewInput = {
+  kind: "SIMPLE_OPERATION";
+  operationId: string;
+};
+
+export type SimpleOperationCorrectionPreviewResult = {
+  kind: "SIMPLE_OPERATION";
+  operationId: string;
+  checksum: string;
+  branchName: string;
+  canApply: boolean;
+  editableTypes: Array<"Доходи" | "Витрати">;
+  operation: SimpleOperationCorrectionValues;
+};
+
+export type SimpleOperationCorrectionInput = {
+  kind: "SIMPLE_OPERATION";
+  operationId: string;
+  expectedChecksum: string;
+  operation: SimpleOperationCorrectionValues;
+  reason: string;
+};
+
+export type SimpleOperationCorrectionResult = {
+  kind: "SIMPLE_OPERATION";
+  status: "COMPLETED";
+  operationId: string;
+  eventId: string;
+  changedFieldCount: number;
+};
+
 export type CreateTransferInput = {
   routeId: string;
   sourceLotId: string;

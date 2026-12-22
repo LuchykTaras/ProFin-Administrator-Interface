@@ -51,6 +51,10 @@ import {
 } from "@/components/cancel-operation-modal";
 
 import {
+  OperationCorrectionModal
+} from "@/components/operation-correction-modal";
+
+import {
   ConnectedClientsPage
 } from "@/components/clients/connected-clients-page";
 
@@ -852,6 +856,13 @@ const reportTransferConnection = useCallback(
   useState(
     false
   );
+
+
+const [
+  correctionModalOpen,
+  setCorrectionModalOpen
+] =
+  useState(false);
 
 
 const [
@@ -2412,6 +2423,23 @@ const [
     }
   />
 </div>
+<div
+  className="cash-correction-action"
+  style={{ width: "min(280px, 100%)", marginTop: 10 }}
+>
+  <QuickAction
+    icon={CalendarDays}
+    title="Корекція операцій"
+    subtitle={
+      bootstrap.permissions.correctionRequest
+        ? (domainReady ? "Корекція терміну прийнятої партії" : "Очікує domain adapter")
+        : "Недостатньо прав"
+    }
+    tone="green"
+    disabled={!bootstrap.permissions.correctionRequest || !domainReady}
+    onClick={() => setCorrectionModalOpen(true)}
+  />
+</div>
 </>
                   )
                 }
@@ -3112,6 +3140,12 @@ onAdapterReady={
               );
             }
           }
+        />
+
+
+        <OperationCorrectionModal
+          open={correctionModalOpen}
+          onClose={() => setCorrectionModalOpen(false)}
         />
 
 

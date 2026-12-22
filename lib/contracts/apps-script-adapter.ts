@@ -27,6 +27,8 @@ export type AppsScriptAdapterCommand =
   | "acceptTransfer"
   | "returnTransfer"
   | "cancelOperation"
+  | "getCorrectionPreview"
+  | "requestCorrection"
   | "closeShift"
   | "getShiftReportsWeb"
   | "getShiftFinancialSnapshot"

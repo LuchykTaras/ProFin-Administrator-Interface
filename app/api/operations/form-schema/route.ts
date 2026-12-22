@@ -47,16 +47,15 @@ export async function GET(
       await requireSessionContext();
 
 
-    assertPermission(
-      context,
-      "operation:create"
-    );
-
-
     const url =
       new URL(
         request.url
       );
+
+    const purpose = url.searchParams.get("purpose") === "correction"
+      ? "correction"
+      : "create";
+    assertPermission(context, purpose === "correction" ? "correction:request" : "operation:create");
 
     if (url.searchParams.get("mode") === "options" && url.searchParams.get("kind") === "stored-vaccines") {
       const response = await callAppsScriptAdapter<{
@@ -205,15 +204,12 @@ const deferPatientOptions =
         request.signal
     });
 
-    return apiOk(
+    return privateNoStore(apiOk(
       requestId,
-
       schema,
-
       "Контракт форми операції отримано з доменного ядра.",
-
       "OPERATION_FORM_SCHEMA"
-    );
+    ));
 
   } catch (error) {
     return privateNoStore(apiFromError(
