@@ -5806,6 +5806,9 @@ svg.lucide-refresh-cw {
       100%
     );
 
+  max-height: calc(100dvh - 48px);
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
 
   border:
@@ -5828,6 +5831,7 @@ svg.lucide-refresh-cw {
 
 .cancel-modal-header {
   display: flex;
+  flex: 0 0 auto;
 
   align-items: flex-start;
   justify-content: space-between;
@@ -5970,6 +5974,11 @@ svg.lucide-refresh-cw {
 
 .cancel-modal-body {
   display: grid;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 
   gap: 16px;
 
@@ -6278,6 +6287,7 @@ svg.lucide-refresh-cw {
 
 .cancel-modal-footer {
   display: flex;
+  flex: 0 0 auto;
 
   align-items: center;
   justify-content: flex-end;
