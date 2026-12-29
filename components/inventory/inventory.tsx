@@ -133,6 +133,26 @@ function formatQuantity(
 }
 
 
+function getLocalTodayKey(timezone: string): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(new Date());
+  const part = (type: string) => parts.find(item => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+
+function expiryNoticeKind(expiryDate: string | null, today: string): "expired" | "this-month" | null {
+  if (!expiryDate || !/^\d{4}-\d{2}-\d{2}$/.test(expiryDate)) return null;
+  if (expiryDate < today) return "expired";
+  if (expiryDate.slice(0, 7) === today.slice(0, 7)) return "this-month";
+  return null;
+}
+
+
 export function Inventory({
   active,
   onAdapterReady
@@ -388,6 +408,22 @@ export function Inventory({
     );
 
 
+  const expiryNoticeItems = useMemo(() => {
+    if (!data) return [];
+    const today = getLocalTodayKey(data.timezone);
+    return data.items
+      .filter(item =>
+        item.availableQuantity > 0 &&
+        ["Вакцина", "Тест"].includes(item.inventoryType ?? "") &&
+        expiryNoticeKind(item.expiryDate, today) !== null
+      )
+      .map(item => ({
+        item,
+        kind: expiryNoticeKind(item.expiryDate, today)!
+      }));
+  }, [data]);
+
+
   return (
     <section
       className=
@@ -512,6 +548,27 @@ export function Inventory({
               </span>
             </div>
           </div>
+        )
+      }
+
+
+      {
+        expiryNoticeItems.length > 0 && (
+          <section className="inventory-expiry-alert" role="alert" aria-live="polite">
+            <AlertTriangle size={20} aria-hidden="true" />
+            <div>
+              <strong>Партії з терміном придатності цього місяця або прострочені</strong>
+              <p>Перевірте кожну партію та оформіть списання. Не використовуйте прострочені вакцини й тести.</p>
+              <ul>
+                {expiryNoticeItems.map(({ item, kind }) => (
+                  <li key={item.lotId}>
+                    <b>{item.inventoryName}</b> · серія {item.series ?? "не вказана"} · партія {item.lotId} · до {formatDate(item.expiryDate)} · залишок {formatQuantity(item.availableQuantity)}{item.unit ? ` ${item.unit}` : ""}
+                    {kind === "expired" ? " — термін минув" : " — термін завершується цього місяця"}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
         )
       }
 
@@ -782,6 +839,13 @@ export function Inventory({
                                 <tr
                                   key={
                                     item.lotId
+                                  }
+                                  className={
+                                    item.availableQuantity > 0 &&
+                                    ["Вакцина", "Тест"].includes(item.inventoryType ?? "") &&
+                                    expiryNoticeKind(item.expiryDate, getLocalTodayKey(data.timezone))
+                                      ? "inventory-expiry-row"
+                                      : undefined
                                   }
                                 >
                                   <td>

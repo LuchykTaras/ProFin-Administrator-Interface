@@ -3702,6 +3702,53 @@ td {
     #fbfdfc;
 }
 
+.inventory-table tbody tr.inventory-expiry-row,
+.inventory-table tbody tr.inventory-expiry-row:hover {
+  background: #fde8e7;
+}
+
+.inventory-table tbody tr.inventory-expiry-row td {
+  color: #7f1d1d;
+  border-bottom-color: #f3b8b5;
+}
+
+.inventory-expiry-alert {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 12px;
+  margin: 14px 0;
+  padding: 14px 16px;
+  border: 1px solid #e9aaa6;
+  border-left: 5px solid #bd3434;
+  border-radius: 12px;
+  background: #fff0ef;
+  color: #762525;
+}
+
+.inventory-expiry-alert > svg {
+  margin-top: 2px;
+  color: #b42318;
+}
+
+.inventory-expiry-alert strong {
+  display: block;
+  font-size: 13px;
+}
+
+.inventory-expiry-alert p {
+  margin: 5px 0 8px;
+  color: #762525;
+  font-size: 12px;
+}
+
+.inventory-expiry-alert ul {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+}
+
 
 .inventory-item-name {
   color:
